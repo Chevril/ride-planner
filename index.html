@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Ride Planner</title>
+<title>BBB Ride Planner</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Ride Planner">
+<meta name="apple-mobile-web-app-title" content="BBB Ride Planner">
 <meta name="theme-color" content="#1b2226">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -83,15 +83,40 @@ button{cursor:pointer}
 .btn.red{color:#c62828}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid2 a,.grid2 label{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
-.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 120px);z-index:3000;background:var(--tar);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--toph,140px) + 4px);z-index:3000;background:var(--tar);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;text-align:center}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-top{top:var(--toph,110px)}
+.brand{font:600 13px/1 Barlow,sans-serif;color:var(--hv);margin-bottom:4px}
+.chip.hv{background:var(--hv);border-color:var(--hv);color:#1b1205}
+.sheet>:not(.scroll){flex:none}
+.scroll{min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;padding-bottom:12px}
+.list{overflow:visible;flex:none;padding-bottom:4px}
+.fuelhead{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font:700 18px "Barlow Condensed",sans-serif}
+.fuelhead small{font:500 13px Barlow,sans-serif;color:var(--mute)}
+.fuel{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:8px 12px;margin:0 8px;border-bottom:1px solid var(--line)}
+.fuel b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fuel small{color:var(--mute);font-size:13px}
+.fuel.warn b{color:#c62828}
+.fuel .btn{height:36px;padding:0 10px;font-size:14px}
+.pump{width:28px;height:28px;border-radius:8px;background:#0f7a3d;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pump.warn{background:#c62828}
+.pump svg{width:16px;height:16px;fill:#fff}
+.mile{background:var(--tar);color:#fff;font:700 12px/1 Barlow,sans-serif;padding:3px 5px;border-radius:5px;white-space:nowrap;border:1px solid #fff}
+.banner{position:fixed;left:12px;right:12px;z-index:1500;background:var(--bg);color:var(--ink);border-radius:14px;padding:14px;box-shadow:0 8px 28px rgba(0,0,0,.35);border-left:6px solid var(--hv)}
+.banner b{font:700 20px/1.15 "Barlow Condensed",sans-serif;display:block;margin-bottom:2px}
+.banner p{margin:4px 0 10px;color:var(--mute);font-size:14px}
+.banner .row{flex-wrap:wrap}
+.paste{display:flex;gap:8px;margin-top:4px}
+.paste input{flex:1;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
+.leaflet-popup-content{font:15px/1.35 Barlow,sans-serif;margin:10px 12px}
+.leaflet-popup-content .btn{height:34px;margin-top:6px;font-size:14px}
 </style>
 </head>
 <body>
 <div id="map"></div>
 
 <header class="top" id="top">
+  <div class="brand">BBB Ride Planner</div>
   <div class="row">
     <input class="name" id="tripName" value="New ride" aria-label="Trip name" maxlength="60">
     <button class="tb" id="saveBtn">Save</button>
@@ -109,6 +134,12 @@ button{cursor:pointer}
   <button id="fitBtn" title="Show whole route" aria-label="Show whole route">⤢</button>
 </div>
 
+<div class="banner" id="banner" hidden>
+  <b id="bannerTitle">Ride shared with you</b>
+  <p id="bannerText"></p>
+  <div class="row"><button class="btn hv" id="bannerSave">Save to my trips</button><button class="btn" id="bannerClose">Not now</button></div>
+</div>
+
 <section class="sheet" id="sheet">
   <button class="grab" id="grab" aria-label="Show or hide stops"></button>
   <div class="sum">
@@ -118,12 +149,17 @@ button{cursor:pointer}
     <span class="hint" id="hint">Tap the map or search to add your first stop.</span>
   </div>
   <div class="opts">
+    <button class="chip hv" id="sendBtn">Send to…</button>
+    <button class="chip" id="fuelBtn">Fuel stops</button>
     <button class="chip" id="avoidMw">Avoid motorways</button>
     <button class="chip" id="unitsBtn">Miles</button>
     <button class="chip" id="reverseBtn">Reverse</button>
     <button class="chip" id="loopBtn">Back to start</button>
   </div>
-  <ol class="list" id="list"></ol>
+  <div class="scroll">
+    <ol class="list" id="list"></ol>
+    <div id="fuelList"></div>
+  </div>
 </section>
 
 <div class="panel" id="panel" hidden>
@@ -132,15 +168,18 @@ button{cursor:pointer}
     <div id="tripList"></div>
     <h3>This trip</h3>
     <div class="grid2">
-      <button class="btn hv" id="newTrip">New trip</button>
-      <button class="btn" id="dupTrip">Save as copy</button>
+      <button class="btn hv" id="sendBtn2">Send to…</button>
+      <button class="btn" id="newTrip">New trip</button>
       <a class="btn" id="gmaps" href="#" target="_blank" rel="noopener">Ride it in Google Maps</a>
       <a class="btn" id="amaps" href="#" target="_blank" rel="noopener">Ride it in Apple Maps</a>
       <button class="btn" id="gpxOut">Export GPX</button>
       <label class="btn" for="gpxIn">Import GPX</label>
+      <button class="btn" id="dupTrip">Save as copy</button>
     </div>
     <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
-    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Trips are saved on this phone only. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
+    <h3>Open a ride someone sent you</h3>
+    <div class="paste"><input id="pasteLink" placeholder="Paste the link here" autocomplete="off" enterkeyhint="go"><button class="btn hv" id="pasteGo">Open</button></div>
+    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
   </div>
 </div>
 
@@ -151,30 +190,46 @@ button{cursor:pointer}
 <script>
 {
 const KEY='ridePlanner.v1';
+const MI=1609.344, FUEL_EVERY=100*MI, FUEL_WINDOW=25*MI;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clone=o=>JSON.parse(JSON.stringify(o));
 
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Could not save on this phone')}}
-const db=load(); db.trips=db.trips||{}; db.prefs=db.prefs||{miles:true};
+const db=load(); db.trips=db.trips||{}; db.prefs=db.prefs||{miles:true}; if(db.prefs.fuel==null) db.prefs.fuel=true;
 
 let trip=blank();
 function blank(){return {id:uid(),name:'New ride',stops:[],avoidMw:false,updated:Date.now()}}
-let route=null, dirty=false;
+let route=null, dirty=false, fuel=[];
 
-// map
+// ---------- polyline encoding (Google format, 5 dp) ----------
+function encPoly(pts){let o='',pl=0,pg=0;const e=v=>{v=v<0?~(v<<1):v<<1;let r='';while(v>=0x20){r+=String.fromCharCode((0x20|(v&0x1f))+63);v>>=5}return r+String.fromCharCode(v+63)};
+  for(const [la,lo] of pts){const a=Math.round(la*1e5),b=Math.round(lo*1e5);o+=e(a-pl)+e(b-pg);pl=a;pg=b}return o}
+function decPoly(str){const out=[];let i=0,la=0,lo=0;const d=()=>{let r=0,s=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&0x1f)<<s;s+=5}while(b>=0x20);return r&1?~(r>>1):r>>1};
+  while(i<str.length){la+=d();lo+=d();out.push([la/1e5,lo/1e5])}return out}
+function simplify(ll,tol){if(ll.length<3)return ll;return L.LineUtil.simplify(ll.map(p=>L.point(p[1],p[0])),tol).map(p=>[p.y,p.x])}
+
+// stored route belongs to an exact set of stops + options
+const routeKey=t=>t.stops.map(s=>s.lat.toFixed(5)+','+s.lng.toFixed(5)).join(';')+'|'+(t.avoidMw?1:0);
+function packRoute(r){return {key:routeKey(trip),d:Math.round(r.distance),t:Math.round(r.duration),l:r.legs.map(x=>[Math.round(x.distance),Math.round(x.duration)]),g:encPoly(r.ll)}}
+function unpackRoute(p){return {distance:p.d,duration:p.t,legs:p.l.map(x=>({distance:x[0],duration:x[1]})),ll:decPoly(p.g)}}
+
+// ---------- map ----------
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([54.2,-2.5],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-const markers=L.layerGroup().addTo(map);
 const lineCasing=L.polyline([],{color:'#1b2226',weight:9,opacity:.55}).addTo(map);
 const line=L.polyline([],{color:'#ff6a13',weight:5}).addTo(map);
+const fuelLayer=L.layerGroup().addTo(map);
+const markers=L.layerGroup().addTo(map);
 let me=null;
 
 function layout(){
   const h=$('top').offsetHeight;
   document.documentElement.style.setProperty('--toph',h+8+'px');
   $('fab').style.top=h+12+'px';
+  $('banner').style.top=h+12+'px';
 }
 addEventListener('resize',layout); layout();
 
@@ -186,18 +241,22 @@ map.on('click',e=>{
   addStop(e.latlng.lat,e.latlng.lng,null);
 });
 
-function addStop(lat,lng,name,at){
-  const s={id:uid(),lat:+lat.toFixed(6),lng:+lng.toFixed(6),name:name||('Stop '+(trip.stops.length+1))};
+function addStop(lat,lng,name,at,extra){
+  const s=Object.assign({id:uid(),lat:+lat.toFixed(6),lng:+lng.toFixed(6),name:name||('Stop '+(trip.stops.length+1))},extra||{});
   if(at==null) trip.stops.push(s); else trip.stops.splice(at,0,s);
   changed();
   if(!name) reverseName(s);
 }
-async function reverseName(s){
+async function reverseName(s,keepName){
   try{
     const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${s.lat}&lon=${s.lng}`,{headers:{'Accept-Language':'en-GB'}});
     const j=await r.json(); const a=j.address||{};
-    const n=a.village||a.town||a.city||a.hamlet||a.suburb||a.road||(j.name)||'';
-    if(n && /^Stop \d+$/.test(s.name)){s.name=n;renderList();renderMarkers();}
+    const place=a.village||a.town||a.city||a.hamlet||a.suburb||'';
+    const n=place||a.road||j.name||'';
+    const area=a.county||a.state_district||a.state||'';
+    if(place) s.addr=[place,area,a.postcode].filter(Boolean).join(', ');
+    if(!keepName && n && /^Stop \d+$/.test(s.name)){s.name=n;dirty=true;renderList();renderMarkers()}
+    links()
   }catch(e){}
 }
 
@@ -211,12 +270,12 @@ function renderMarkers(){
   markers.clearLayers();
   trip.stops.forEach((s,i)=>{
     const m=L.marker([s.lat,s.lng],{icon:icon(i,trip.stops.length),draggable:true}).addTo(markers);
-    m.on('dragend',()=>{const p=m.getLatLng();s.lat=+p.lat.toFixed(6);s.lng=+p.lng.toFixed(6);changed()});
+    m.on('dragend',()=>{const p=m.getLatLng();s.lat=+p.lat.toFixed(6);s.lng=+p.lng.toFixed(6);delete s.addr;changed();reverseName(s,true)});
     m.on('click',()=>{openSheet();const li=$('list').children[i];li&&li.scrollIntoView({block:'nearest'})});
   });
 }
 
-const fmtD=m=>db.prefs.miles?(m/1609.344):(m/1000);
+const fmtD=m=>db.prefs.miles?(m/MI):(m/1000);
 const unit=()=>db.prefs.miles?'mi':'km';
 const fmtT=s=>{const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h+':'+String(m).padStart(2,'0')};
 function dShort(m){const v=fmtD(m);return (v<10?v.toFixed(1):Math.round(v))+' '+unit()}
@@ -228,15 +287,16 @@ function renderList(){
     return `<li class="stop" data-id="${esc(s.id)}">
       <span class="handle" aria-label="Drag to reorder">☰</span>
       <span class="num">${i+1}</span>
-      <span><input value="${esc(s.name)}" data-i="${i}" aria-label="Stop name">${leg?`<span class="leg">${dShort(leg.distance)} · ${fmtT(leg.duration)} from stop ${i}</span>`:(i===0?'<span class="leg">Start</span>':'')}</span>
+      <span><input value="${esc(s.name)}" data-i="${i}" aria-label="Stop name">${leg?`<span class="leg">${s.fuel?'Fuel · ':''}${dShort(leg.distance)} · ${fmtT(leg.duration)} from stop ${i}</span>`:(i===0?'<span class="leg">Start</span>':'')}</span>
       <button class="del" data-i="${i}" aria-label="Remove stop">✕</button></li>`}).join('');
   $('nstops').innerHTML=`${n}<small>${n===1?'stop':'stops'}</small>`;
   $('hint').hidden=n>=2;
   $('hint').textContent=n===0?'Tap the map or search to add your first stop.':'Add one more stop to see the route.';
   $('avoidMw').classList.toggle('on',!!trip.avoidMw);
+  $('fuelBtn').classList.toggle('on',!!db.prefs.fuel);
   $('unitsBtn').textContent=db.prefs.miles?'Miles':'Kilometres';
   if(document.activeElement!==$('tripName')) $('tripName').value=trip.name;
-  summary();
+  summary(); renderFuel(); links();
 }
 function summary(){
   const d=route?route.distance:0,t=route?route.duration:0;
@@ -249,18 +309,21 @@ $('list').addEventListener('click',e=>{
   trip.stops.splice(+b.dataset.i,1); changed();
 });
 $('list').addEventListener('change',e=>{
-  if(e.target.matches('input')){trip.stops[+e.target.dataset.i].name=e.target.value.trim()||'Stop';dirty=true;renderMarkers()}
+  if(e.target.matches('input')){trip.stops[+e.target.dataset.i].name=e.target.value.trim()||'Stop';dirty=true;renderMarkers();links()}
 });
 Sortable.create($('list'),{handle:'.handle',animation:150,ghostClass:'ghost',onEnd:ev=>{
   if(ev.oldIndex===ev.newIndex) return;
   const [s]=trip.stops.splice(ev.oldIndex,1); trip.stops.splice(ev.newIndex,0,s); changed();
 }});
 
-// routing (OSRM public server, free, car profile)
+// ---------- routing (OSRM public server, free, car profile) ----------
 let reqN=0;
+function drawRoute(){const ll=route?route.ll:[];line.setLatLngs(ll);lineCasing.setLatLngs(ll)}
 async function routeIt(){
   const st=trip.stops, my=++reqN;
-  if(st.length<2){route=null;line.setLatLngs([]);lineCasing.setLatLngs([]);renderList();return}
+  if(st.length<2){route=null;delete trip.route;drawRoute();clearFuel();renderList();return}
+  // a saved or shared trip keeps its exact route until a stop changes
+  if(trip.route&&trip.route.key===routeKey(trip)){route=unpackRoute(trip.route);drawRoute();renderList();findFuel();return}
   const coords=st.map(s=>s.lng+','+s.lat).join(';');
   const base=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
   try{
@@ -269,19 +332,102 @@ async function routeIt(){
     if(j.code!=='Ok'&&trip.avoidMw){toast('Could not avoid motorways here, showing fastest route');r=await fetch(base);j=await r.json()}
     if(my!==reqN) return;
     if(j.code!=='Ok') throw new Error(j.message||j.code);
-    route=j.routes[0];
-    const ll=route.geometry.coordinates.map(c=>[c[1],c[0]]);
-    line.setLatLngs(ll); lineCasing.setLatLngs(ll);
+    const R=j.routes[0];
+    route={distance:R.distance,duration:R.duration,legs:R.legs.map(x=>({distance:x.distance,duration:x.duration})),ll:R.geometry.coordinates.map(c=>[c[1],c[0]])};
+    trip.route=packRoute(route); dirty=true;
+    drawRoute(); renderList(); findFuel();
   }catch(e){
     if(my!==reqN) return;
-    route=null;
-    const ll=st.map(s=>[s.lat,s.lng]); line.setLatLngs(ll); lineCasing.setLatLngs([]);
+    route=null; delete trip.route;
+    line.setLatLngs(st.map(s=>[s.lat,s.lng])); lineCasing.setLatLngs([]); clearFuel();
     toast('No signal for routing, showing straight lines');
+    renderList();
   }
-  renderList();
 }
 
-// search (Nominatim, free)
+// ---------- fuel stops: a station before every 100 miles (OpenStreetMap via Overpass) ----------
+const PUMP='<svg viewBox="0 0 24 24"><path d="M4 3h9a1 1 0 0 1 1 1v7h1.5A2.5 2.5 0 0 1 18 13.5V17a1 1 0 0 0 2 0V9.4l-2.7-2.7 1.4-1.4L22 8.6V17a3 3 0 0 1-6 0v-3.5a.5.5 0 0 0-.5-.5H14v8H3V4a1 1 0 0 1 1-1zm1 2v5h7V5H5z"/></svg>';
+const fuelCache={};
+let fuelN=0;
+function clearFuel(){fuel=[];fuelLayer.clearLayers();renderFuel()}
+function cumDist(ll){const c=[0];for(let i=1;i<ll.length;i++)c.push(c[i-1]+map.distance(ll[i-1],ll[i]));return c}
+function pointAt(ll,cum,m){let i=cum.findIndex(x=>x>=m);if(i<=0)return ll[Math.max(i,0)];const f=(m-cum[i-1])/((cum[i]-cum[i-1])||1);return [ll[i-1][0]+(ll[i][0]-ll[i-1][0])*f,ll[i-1][1]+(ll[i][1]-ll[i-1][1])*f]}
+function nearestOnRoute(ll,cum,p){let best=1e12,at=0;for(let i=0;i<ll.length;i+=1){const d=map.distance(ll[i],p);if(d<best){best=d;at=cum[i]}}return {off:best,at}}
+async function stationsAlong(seg){
+  const pts=simplify(seg,0.002).map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
+  const q=`[out:json][timeout:25];(node["amenity"="fuel"](around:1500,${pts});way["amenity"="fuel"](around:1500,${pts}););out center 60;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if(!r.ok) throw new Error('overpass '+r.status);
+  const j=await r.json();
+  return j.elements.map(e=>{const t=e.tags||{};return {lat:e.lat??e.center.lat,lng:e.lon??e.center.lon,name:t.name||t.brand||'Fuel station',brand:t.brand||'',place:t['addr:city']||t['addr:village']||t['addr:town']||''}});
+}
+async function findFuel(){
+  const my=++fuelN;
+  if(!db.prefs.fuel||!route||route.distance<=FUEL_EVERY){clearFuel();return}
+  const key=trip.route&&trip.route.key; if(key&&fuelCache[key]){fuel=fuelCache[key];drawFuel();return}
+  const ll=route.ll, cum=cumDist(ll), total=cum[cum.length-1];
+  // stops marked as fuel stops count as a fill-up
+  const legEnds=[];let acc=0;route.legs.forEach((l,i)=>{acc+=l.distance;legEnds.push({at:acc*total/route.distance,stop:trip.stops[i+1]})});
+  const fills=legEnds.filter(x=>x.stop&&x.stop.fuel).map(x=>x.at);
+  const out=[]; let pos=0, guard=0;
+  fuel=[];renderFuel();
+  while(total-pos>FUEL_EVERY&&guard++<30){
+    const mark=pos+FUEL_EVERY;
+    const own=fills.filter(f=>f>pos+1000&&f<=mark).pop();
+    if(own!=null){pos=own;continue}
+    const from=Math.min(mark-1000,Math.max(pos+1000,mark-FUEL_WINDOW));
+    const seg=ll.filter((_,i)=>cum[i]>=from&&cum[i]<=mark);
+    let found=null;
+    try{
+      const st=await stationsAlong(seg.length>1?seg:[pointAt(ll,cum,from),pointAt(ll,cum,mark)]);
+      if(my!==fuelN) return;
+      st.forEach(s=>{const n=nearestOnRoute(ll,cum,[s.lat,s.lng]);s.at=n.at;s.off=n.off});
+      const ok=st.filter(s=>s.at>pos&&s.at<=mark+500).sort((a,b)=>b.at-a.at);
+      found=ok[0]||null;
+    }catch(e){ if(my!==fuelN) return; toast('Fuel search needs a signal'); break }
+    if(found){out.push(found);pos=found.at}
+    else{const p=pointAt(ll,cum,mark);out.push({warn:true,lat:p[0],lng:p[1],at:mark,name:'No fuel found on the route here'});pos=mark}
+  }
+  if(my!==fuelN) return;
+  fuel=out; if(key) fuelCache[key]=out; drawFuel();
+}
+function fuelIcon(w){return L.divIcon({className:'',html:`<div class="pump${w?' warn':''}">${PUMP}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}
+function drawFuel(){
+  fuelLayer.clearLayers();
+  if(!route) return renderFuel();
+  const ll=route.ll,cum=cumDist(ll),total=cum[cum.length-1];
+  for(let m=FUEL_EVERY;m<total;m+=FUEL_EVERY){const p=pointAt(ll,cum,m);L.marker(p,{interactive:false,icon:L.divIcon({className:'',html:`<span class="mile">${Math.round(m/MI)} mi</span>`,iconSize:null,iconAnchor:[-6,8]})}).addTo(fuelLayer)}
+  fuel.forEach((f,i)=>{
+    const m=L.marker([f.lat,f.lng],{icon:fuelIcon(f.warn),zIndexOffset:500}).addTo(fuelLayer);
+    m.bindPopup(`<b>${esc(f.name)}</b><br><small>${f.warn?'Plan to fill up before this point':`At ${dShort(f.at)}${f.place?' · '+esc(f.place):''}`}</small>${f.warn?'':`<br><button class="btn hv" data-addfuel="${i}">Add as a stop</button>`}`);
+  });
+  renderFuel();
+}
+function renderFuel(){
+  const el=$('fuelList');
+  if(!db.prefs.fuel||!route){el.innerHTML='';return}
+  if(route.distance<=FUEL_EVERY){el.innerHTML=`<div class="fuelhead">Fuel stops <small>Ride is under 100 mi, no fuel stop needed</small></div>`;return}
+  el.innerHTML=`<div class="fuelhead">Fuel stops <small>one before every 100 mi</small></div>`+(fuel.length?fuel.map((f,i)=>`
+    <div class="fuel${f.warn?' warn':''}"><span class="pump${f.warn?' warn':''}">${PUMP}</span>
+    <span><b>${esc(f.name)}</b><small>${dShort(f.at)} into the ride${f.place?' · '+esc(f.place):''}${f.warn?' · fill up before here':''}</small></span>
+    ${f.warn?'<span></span>':`<span class="row"><button class="btn" data-showfuel="${i}">Show</button><button class="btn hv" data-addfuel="${i}">Add</button></span>`}</div>`).join(''):'<div class="empty">Looking along the route…</div>');
+}
+function addFuelStop(i){
+  const f=fuel[i]; if(!f||f.warn) return;
+  let acc=0,at=trip.stops.length-1;
+  const scale=route.ll.length?cumDist(route.ll).pop()/route.distance:1;
+  for(let k=0;k<route.legs.length;k++){acc+=route.legs[k].distance*scale;if(f.at<acc){at=k+1;break}}
+  map.closePopup();
+  addStop(f.lat,f.lng,f.name+(f.place?', '+f.place:''),at,{fuel:true,addr:[f.name,f.place].filter(Boolean).join(', ')});
+  toast('Fuel stop added');
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-addfuel]'); if(a){addFuelStop(+a.dataset.addfuel);return}
+  const s=e.target.closest('[data-showfuel]'); if(s){const f=fuel[+s.dataset.showfuel];map.setView([f.lat,f.lng],14);sheet.classList.add('min')}
+});
+$('fuelBtn').onclick=()=>{db.prefs.fuel=!db.prefs.fuel;store();renderList();if(db.prefs.fuel){findFuel();toast('Fuel stops on: one before every 100 mi')}else clearFuel()};
+
+// ---------- search (Nominatim, free) ----------
 let qT=null;
 $('q').addEventListener('input',()=>{clearTimeout(qT);const v=$('q').value.trim();if(v.length<3){$('results').hidden=true;return}qT=setTimeout(()=>search(v),450)});
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qT);search($('q').value.trim());$('q').blur()}});
@@ -299,12 +445,13 @@ async function search(v){
 $('results').addEventListener('click',e=>{
   const b=e.target.closest('button[data-i]'); if(!b) return;
   const f=found[+b.dataset.i];
-  addStop(+f.lat,+f.lon,f.display_name.split(',')[0]);
+  const parts=f.display_name.split(',').map(x=>x.trim());
+  addStop(+f.lat,+f.lon,parts[0],null,{addr:parts.slice(0,3).join(', ')});
   map.setView([+f.lat,+f.lon],Math.max(map.getZoom(),11));
   $('results').hidden=true; $('q').value='';
 });
 
-// buttons
+// ---------- buttons ----------
 $('locBtn').onclick=()=>{
   if(!navigator.geolocation) return toast('Location not available');
   navigator.geolocation.getCurrentPosition(p=>{
@@ -322,9 +469,9 @@ function fit(){
   map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[30,th+20],paddingBottomRight:[70,sh+20],maxZoom:14});
 }
 $('avoidMw').onclick=()=>{trip.avoidMw=!trip.avoidMw;dirty=true;renderList();routeIt()};
-$('unitsBtn').onclick=()=>{db.prefs.miles=!db.prefs.miles;store();renderList()};
+$('unitsBtn').onclick=()=>{db.prefs.miles=!db.prefs.miles;store();renderList();drawFuel()};
 $('reverseBtn').onclick=()=>{trip.stops.reverse();changed()};
-$('loopBtn').onclick=()=>{if(!trip.stops.length)return;const s=trip.stops[0];addStop(s.lat,s.lng,s.name+' (finish)')};
+$('loopBtn').onclick=()=>{if(!trip.stops.length)return;const s=trip.stops[0];addStop(s.lat,s.lng,s.name+' (finish)',null,{addr:s.addr})};
 $('tripName').addEventListener('input',()=>{trip.name=$('tripName').value;dirty=true});
 $('tripName').addEventListener('blur',()=>{if(!trip.name.trim()){trip.name='New ride';$('tripName').value=trip.name}});
 
@@ -332,24 +479,28 @@ const sheet=$('sheet');
 function openSheet(){sheet.classList.remove('min')}
 $('grab').onclick=()=>sheet.classList.toggle('min');
 
-// trips
+// ---------- trips ----------
 function saveTrip(quiet){
   trip.updated=Date.now(); trip.name=trip.name.trim()||'New ride';
-  db.trips[trip.id]=JSON.parse(JSON.stringify(trip));
+  db.trips[trip.id]=clone(trip);
   db.current=trip.id; store(); dirty=false;
   if(!quiet) toast('Saved “'+trip.name+'”');
 }
 $('saveBtn').onclick=()=>saveTrip();
+function show(t){
+  trip=t; route=null; dirty=false; clearFuel();
+  renderMarkers(); renderList(); routeIt().then(fit);
+}
 function openTrip(id){
-  if(dirty&&trip.stops.length) saveTrip(true);
-  trip=JSON.parse(JSON.stringify(db.trips[id])); db.current=id; store(); dirty=false; route=null;
-  renderMarkers(); renderList(); routeIt().then(fit); closePanel();
+  if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
+  db.current=id; store(); show(clone(db.trips[id])); closePanel();
 }
 function tripRow(t){
   const n=t.stops.length;
   const when=new Date(t.updated).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
   const del=pendingDel===t.id;
-  return `<div class="trip"><div class="t"><b>${esc(t.name)}</b><small>${n} ${n===1?'stop':'stops'} · saved ${when}${t.id===trip.id?' · open now':''}</small></div>
+  const mi=t.route?' · '+dShort(t.route.d):'';
+  return `<div class="trip"><div class="t"><b>${esc(t.name)}</b><small>${n} ${n===1?'stop':'stops'}${mi} · saved ${when}${t.id===trip.id?' · open now':''}</small></div>
   ${del?`<button class="btn red" data-del="${esc(t.id)}">Really delete?</button>`:`<button class="btn" data-open="${esc(t.id)}">Open</button><button class="btn red" data-ask="${esc(t.id)}" aria-label="Delete">✕</button>`}</div>`;
 }
 let pendingDel=null;
@@ -369,30 +520,81 @@ function closePanel(){$('panel').hidden=true}
 $('closePanel').onclick=closePanel;
 $('panel').addEventListener('click',e=>{if(e.target===$('panel'))closePanel()});
 $('newTrip').onclick=()=>{
-  if(dirty&&trip.stops.length) saveTrip(true);
-  trip=blank(); route=null; dirty=false; renderMarkers(); renderList(); routeIt(); closePanel();
+  if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
+  show(blank()); closePanel();
   setTimeout(()=>{$('tripName').select()},50);
 };
-$('dupTrip').onclick=()=>{trip=JSON.parse(JSON.stringify(trip));trip.id=uid();trip.name=trip.name+' (copy)';saveTrip();renderList();renderTrips()};
+$('dupTrip').onclick=()=>{trip=clone(trip);trip.id=uid();trip.name=trip.name+' (copy)';saveTrip();renderList();renderTrips()};
 
+// ---------- hand-off to Google / Apple Maps, using place names instead of dropped pins ----------
+function label(s){
+  if(s.addr) return s.addr;
+  if(!/^Stop \d+$/.test(s.name)) return s.name;
+  return s.lat+','+s.lng;
+}
 function links(){
   const s=trip.stops;
   if(s.length<2){$('gmaps').href=$('amaps').href='#';return}
-  const p=x=>x.lat+','+x.lng;
-  const mid=s.slice(1,-1).slice(0,9).map(p).join('|');
-  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${p(s[0])}&destination=${p(s[s.length-1])}${mid?'&waypoints='+encodeURIComponent(mid):''}&travelmode=driving${trip.avoidMw?'&avoid=highways':''}`;
-  $('amaps').href=`https://maps.apple.com/?saddr=${p(s[0])}&daddr=${s.slice(1).map(p).join('+to:')}&dirflg=d`;
+  const mid=s.slice(1,-1).slice(0,9).map(label).join('|');
+  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(label(s[0]))}&destination=${encodeURIComponent(label(s[s.length-1]))}${mid?'&waypoints='+encodeURIComponent(mid):''}&travelmode=driving${trip.avoidMw?'&avoid=highways':''}`;
+  $('amaps').href=`https://maps.apple.com/?saddr=${encodeURIComponent(label(s[0]))}&daddr=${s.slice(1).map(x=>encodeURIComponent(label(x))).join('+to:')}&dirflg=d`;
 }
 ['gmaps','amaps'].forEach(id=>$(id).addEventListener('click',e=>{if(trip.stops.length<2){e.preventDefault();toast('Add at least 2 stops first')}}));
 
-// GPX
+// ---------- Send to: the exact ride packed into a link ----------
+const b64u={enc:b=>{let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+  dec:t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(s,c=>c.charCodeAt(0))}};
+async function pipe(bytes,T){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer())}
+async function packTrip(t){
+  const r=t.route?Object.assign({},t.route,{g:route?encPoly(simplify(route.ll,0.00003)):t.route.g}):null;
+  const o={v:1,n:t.name,a:t.avoidMw?1:0,s:t.stops.map(s=>[s.lat,s.lng,s.name,s.addr||'',s.fuel?1:0]),r:r&&{k:r.key,d:r.d,t:r.t,l:r.l,g:r.g}};
+  const raw=new TextEncoder().encode(JSON.stringify(o));
+  if(window.CompressionStream){try{return 'z'+b64u.enc(await pipe(raw,CompressionStream))}catch(e){}}
+  return 'j'+b64u.enc(raw);
+}
+async function unpackTrip(code){
+  let bytes=b64u.dec(code.slice(1));
+  if(code[0]==='z') bytes=await pipe(bytes,DecompressionStream);
+  const o=JSON.parse(new TextDecoder().decode(bytes));
+  const t=blank(); t.name=String(o.n||'Shared ride').slice(0,60); t.avoidMw=!!o.a;
+  t.stops=(o.s||[]).map(x=>{const s={id:uid(),lat:+x[0],lng:+x[1],name:String(x[2]||'Stop')};if(x[3])s.addr=String(x[3]);if(x[4])s.fuel=true;return s}).filter(s=>isFinite(s.lat)&&isFinite(s.lng));
+  if(o.r&&o.r.g){t.route={key:routeKey(t),d:o.r.d,t:o.r.t,l:o.r.l,g:o.r.g}}
+  return t;
+}
+async function send(){
+  if(trip.stops.length<2) return toast('Add at least 2 stops first');
+  if(dirty||!db.trips[trip.id]) saveTrip(true);
+  const url=location.origin+location.pathname+'#ride='+await packTrip(trip);
+  const text=`Here’s my ride “${trip.name}” (${route?dShort(route.distance)+', ':''}${trip.stops.length} stops). Open it in BBB Ride Planner:`;
+  try{ if(navigator.share){await navigator.share({title:trip.name,text,url});return} }catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);toast('Link copied. Paste it into a message.')}catch(e){$('pasteLink').value=url;$('panel').hidden=false;$('pasteLink').select();toast('Copy this link and send it')}
+}
+$('sendBtn').onclick=send; $('sendBtn2').onclick=send;
+
+let incoming=null;
+async function receive(code){
+  try{incoming=await unpackTrip(code)}catch(e){return toast('That ride link is incomplete or broken')}
+  if(!incoming.stops.length) return toast('That ride link has no stops');
+  show(clone(incoming));
+  $('bannerTitle').textContent=incoming.name;
+  $('bannerText').textContent=`Ride shared with you: ${incoming.stops.length} stops${incoming.route?', '+dShort(incoming.route.d):''}. Save it to keep it.`;
+  $('banner').hidden=false; layout();
+}
+$('bannerSave').onclick=()=>{trip.id=uid();saveTrip();$('banner').hidden=true;incoming=null};
+$('bannerClose').onclick=()=>{$('banner').hidden=true};
+function readHash(h){const m=/[#&]ride=([A-Za-z0-9_-]+)/.exec(h||'');return m&&m[1]}
+function checkHash(){const c=readHash(location.hash);if(!c)return false;history.replaceState(null,'',location.pathname);receive(c);return true}
+addEventListener('hashchange',checkHash);
+$('pasteGo').onclick=()=>{const c=readHash($('pasteLink').value.trim());if(!c)return toast('Paste the whole link you were sent');$('pasteLink').value='';closePanel();receive(c)};
+
+// ---------- GPX ----------
 function gpx(){
   const x=s=>esc(s);
-  const wpts=trip.stops.map(s=>`  <wpt lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></wpt>`).join('\n');
+  const wpts=trip.stops.map(s=>`  <wpt lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name>${s.addr?`<desc>${x(s.addr)}</desc>`:''}${s.fuel?'<sym>Gas Station</sym>':''}</wpt>`).join('\n');
   const rte=trip.stops.map(s=>`    <rtept lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></rtept>`).join('\n');
-  const trk=route?route.geometry.coordinates.map(c=>`      <trkpt lat="${c[1]}" lon="${c[0]}"/>`).join('\n'):'';
+  const trk=route?route.ll.map(c=>`      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"/>`).join('\n'):'';
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Ride Planner" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="BBB Ride Planner" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${x(trip.name)}</name></metadata>
 ${wpts}
   <rte><name>${x(trip.name)}</name>
@@ -416,11 +618,11 @@ $('gpxIn').onchange=async()=>{
     if(!pts.length) pts=[...doc.getElementsByTagName('wpt')];
     if(!pts.length){const t=[...doc.getElementsByTagName('trkpt')];const step=Math.max(1,Math.ceil(t.length/20));pts=t.filter((_,i)=>i%step===0||i===t.length-1)}
     if(!pts.length) throw 0;
-    if(dirty&&trip.stops.length) saveTrip(true);
+    if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
     const nm=doc.querySelector('metadata>name,rte>name,trk>name');
-    trip=blank(); trip.name=(nm&&nm.textContent.trim())||f.name.replace(/\.gpx$/i,'');
-    trip.stops=pts.map((p,i)=>{const n=p.getElementsByTagName('name')[0];return {id:uid(),lat:+(+p.getAttribute('lat')).toFixed(6),lng:+(+p.getAttribute('lon')).toFixed(6),name:(n&&n.textContent.trim())||('Stop '+(i+1))}});
-    saveTrip(true); route=null; renderMarkers(); renderList(); routeIt().then(fit); closePanel(); toast('Imported '+trip.stops.length+' stops');
+    const t=blank(); t.name=(nm&&nm.textContent.trim())||f.name.replace(/\.gpx$/i,'');
+    t.stops=pts.map((p,i)=>{const n=p.getElementsByTagName('name')[0];return {id:uid(),lat:+(+p.getAttribute('lat')).toFixed(6),lng:+(+p.getAttribute('lon')).toFixed(6),name:(n&&n.textContent.trim())||('Stop '+(i+1))}});
+    trip=t; saveTrip(true); show(trip); closePanel(); toast('Imported '+trip.stops.length+' stops');
   }catch(e){toast('That file has no route or waypoints I can read')}
   $('gpxIn').value='';
 };
@@ -432,17 +634,19 @@ function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout
 setInterval(()=>{if(dirty&&db.trips[trip.id])saveTrip(true)},5000);
 addEventListener('pagehide',()=>{if(dirty&&db.trips[trip.id])saveTrip(true)});
 
-// boot: reopen last trip, else a sample ride
-if(db.current&&db.trips[db.current]){trip=JSON.parse(JSON.stringify(db.trips[db.current]))}
-else if(!Object.keys(db.trips).length){
-  trip={id:uid(),name:'Sample: Yorkshire Dales loop',avoidMw:true,updated:Date.now(),stops:[
-    {id:uid(),lat:54.0466,lng:-2.8007,name:'Lancaster'},
-    {id:uid(),lat:54.2001,lng:-2.6039,name:'Kirkby Lonsdale (Devil’s Bridge)'},
-    {id:uid(),lat:54.3044,lng:-2.1987,name:'Hawes'},
-    {id:uid(),lat:54.3355,lng:-2.2355,name:'Buttertubs Pass'},
-    {id:uid(),lat:54.0717,lng:-2.2738,name:'Settle'}]};
+// ---------- boot: shared link, else last trip, else a sample ride ----------
+if(!checkHash()){
+  if(db.current&&db.trips[db.current]){trip=clone(db.trips[db.current])}
+  else if(!Object.keys(db.trips).length){
+    trip={id:uid(),name:'Sample: Yorkshire Dales loop',avoidMw:true,updated:Date.now(),stops:[
+      {id:uid(),lat:54.0466,lng:-2.8007,name:'Lancaster',addr:'Lancaster, Lancashire'},
+      {id:uid(),lat:54.2001,lng:-2.6039,name:'Kirkby Lonsdale (Devil’s Bridge)',addr:'Devil’s Bridge, Kirkby Lonsdale'},
+      {id:uid(),lat:54.3044,lng:-2.1987,name:'Hawes',addr:'Hawes, North Yorkshire'},
+      {id:uid(),lat:54.3355,lng:-2.2355,name:'Buttertubs Pass',addr:'Buttertubs Pass, North Yorkshire'},
+      {id:uid(),lat:54.0717,lng:-2.2738,name:'Settle',addr:'Settle, North Yorkshire'}]};
+  }
+  show(trip);
 }
-renderMarkers(); renderList(); routeIt().then(fit);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

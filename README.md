@@ -1,4 +1,4 @@
-# Ride Planner
+# BBB Ride Planner
 
 An installable web app for planning motorbike trips on an iPhone: add, reorder and remove stops on a map, see the road route with distances and riding times, avoid motorways, and save trips as itineraries.
 
