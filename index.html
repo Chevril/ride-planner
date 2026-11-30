@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ride Planner</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ride Planner">
+<meta name="theme-color" content="#1b2226">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+/* VOICE everyday, a tool used at the roadside
+   IDEA a tank-bag road book: tarmac-dark header, hi-vis orange route, numbered stops
+   PICTURE the live map itself, full screen, with the route drawn large
+   COLOUR tarmac #1b2226, white sheet, hi-vis orange #ff6a13, road-sign blue #1560bd for stops
+   TYPE Barlow Condensed (road signage) + Barlow
+   LAYOUT one screen: map fills it, header top, stops sheet slides up from the bottom */
+:root{--tar:#1b2226;--tar2:#2a3338;--hv:#ff6a13;--blue:#1560bd;--bg:#fff;--ink:#14191c;--mute:#5b666d;--line:#e2e6e8;--soft:#f3f5f6;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#161b1e;--ink:#eef1f2;--mute:#9aa6ad;--line:#2c3539;--soft:#20272b}}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--tar);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+#map{position:fixed;inset:0;background:#dfe3e2}
+.top{position:fixed;top:0;left:0;right:0;z-index:1000;background:var(--tar);color:#fff;padding:calc(var(--sat) + 8px) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));box-shadow:0 2px 0 var(--hv)}
+.row{display:flex;gap:8px;align-items:center}
+.name{flex:1;background:transparent;border:0;border-bottom:1px dashed #5a666c;font:700 24px/1.1 "Barlow Condensed",sans-serif;color:#fff;padding:2px 0;letter-spacing:.01em}
+.name:focus{outline:0;border-bottom-color:var(--hv)}
+.tb{background:var(--tar2);border:0;color:#fff;border-radius:10px;height:40px;padding:0 12px;font-weight:600;font-size:15px;white-space:nowrap}
+.tb.hv{background:var(--hv);color:#1b1205}
+.search{position:relative;margin-top:8px}
+.search input{width:100%;height:42px;border-radius:10px;border:0;background:#fff;color:#14191c;padding:0 12px;font-size:16px}
+.results{position:absolute;left:0;right:0;top:46px;background:var(--bg);color:var(--ink);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);overflow:hidden;max-height:50vh;overflow-y:auto}
+.results button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 12px;border-bottom:1px solid var(--line);font-size:15px}
+.fab{position:fixed;right:max(12px,env(safe-area-inset-right,0px));z-index:900;display:grid;gap:8px}
+.fab button{width:46px;height:46px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:20px;display:grid;place-items:center}
+.fab button.on{background:var(--hv);color:#1b1205}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:950;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.25);display:flex;flex-direction:column;max-height:46%;transition:max-height .25s ease;padding-bottom:var(--sab)}
+.sheet.min{max-height:calc(112px + var(--sab))}
+.grab{border:0;background:none;padding:8px 16px 4px;width:100%}
+.grab::before{content:"";display:block;margin:0 auto;width:40px;height:5px;border-radius:3px;background:var(--line)}
+.sum{display:flex;align-items:baseline;gap:14px;padding:2px 16px 10px;flex-wrap:wrap}
+.big{font:700 30px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.big small{font-size:16px;color:var(--mute);font-weight:600;margin-left:2px}
+.hint{color:var(--mute);font-size:14px;flex-basis:100%}
+.opts{display:flex;gap:8px;padding:0 16px 10px;overflow-x:auto;scrollbar-width:none}
+.opts::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--soft);border-radius:999px;height:36px;padding:0 12px;font-size:14px;font-weight:600}
+.chip.on{background:var(--tar);color:#fff;border-color:var(--tar)}
+.list{list-style:none;margin:0;padding:0 8px 12px;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}
+.stop{display:grid;grid-template-columns:28px 30px 1fr 40px;align-items:center;gap:6px;padding:6px 4px;border-bottom:1px solid var(--line);background:var(--bg)}
+.handle{color:var(--mute);font-size:20px;text-align:center;touch-action:none;cursor:grab;height:40px;line-height:40px}
+.num{width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 15px "Barlow Condensed",sans-serif}
+.stop:first-child .num{background:#1e8a4c}
+.stop:last-child:not(:first-child) .num{background:#c62828}
+.stop input{border:0;background:none;width:100%;font-weight:600;font-size:16px;padding:2px 0;text-overflow:ellipsis}
+.stop input:focus{outline:0;border-bottom:1px solid var(--hv)}
+.leg{font-size:13px;color:var(--mute);white-space:nowrap}
+.del{border:0;background:none;color:var(--mute);font-size:22px;height:40px}
+.ghost{opacity:.4}
+.empty{padding:6px 16px 16px;color:var(--mute)}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--blue);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 15px "Barlow Condensed",sans-serif}
+.pin.s{background:#1e8a4c}.pin.e{background:#c62828}
+.panel{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.pbox{background:var(--bg);width:100%;max-height:85%;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + var(--sab)) max(16px,env(safe-area-inset-left,0px))}
+.pbox h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:0 0 10px}
+.pbox h3{font:700 18px "Barlow Condensed",sans-serif;margin:18px 0 6px;color:var(--mute)}
+.trip{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.trip .t{flex:1}
+.trip b{display:block}
+.trip small{color:var(--mute)}
+.btn{border:1px solid var(--line);background:var(--soft);border-radius:10px;height:42px;padding:0 14px;font-weight:600;font-size:15px}
+.btn.hv{background:var(--hv);border-color:var(--hv);color:#1b1205}
+.btn.red{color:#c62828}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid2 a,.grid2 label{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 120px);z-index:3000;background:var(--tar);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;text-align:center}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-top{top:var(--toph,110px)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header class="top" id="top">
+  <div class="row">
+    <input class="name" id="tripName" value="New ride" aria-label="Trip name" maxlength="60">
+    <button class="tb" id="saveBtn">Save</button>
+    <button class="tb hv" id="tripsBtn">Trips</button>
+  </div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search a town, pub, pass, postcode…" autocomplete="off" enterkeyhint="search">
+    <div class="results" id="results" hidden></div>
+  </div>
+</header>
+
+<div class="fab" id="fab">
+  <button id="addMode" class="on" title="Tap map to add stops" aria-label="Tap map to add stops">＋</button>
+  <button id="locBtn" title="My location" aria-label="My location">◎</button>
+  <button id="fitBtn" title="Show whole route" aria-label="Show whole route">⤢</button>
+</div>
+
+<section class="sheet" id="sheet">
+  <button class="grab" id="grab" aria-label="Show or hide stops"></button>
+  <div class="sum">
+    <span class="big" id="dist">0<small>mi</small></span>
+    <span class="big" id="time">0:00<small>h</small></span>
+    <span class="big" id="nstops">0<small>stops</small></span>
+    <span class="hint" id="hint">Tap the map or search to add your first stop.</span>
+  </div>
+  <div class="opts">
+    <button class="chip" id="avoidMw">Avoid motorways</button>
+    <button class="chip" id="unitsBtn">Miles</button>
+    <button class="chip" id="reverseBtn">Reverse</button>
+    <button class="chip" id="loopBtn">Back to start</button>
+  </div>
+  <ol class="list" id="list"></ol>
+</section>
+
+<div class="panel" id="panel" hidden>
+  <div class="pbox">
+    <div class="row" style="justify-content:space-between"><h2>Your trips</h2><button class="btn" id="closePanel">Close</button></div>
+    <div id="tripList"></div>
+    <h3>This trip</h3>
+    <div class="grid2">
+      <button class="btn hv" id="newTrip">New trip</button>
+      <button class="btn" id="dupTrip">Save as copy</button>
+      <a class="btn" id="gmaps" href="#" target="_blank" rel="noopener">Ride it in Google Maps</a>
+      <a class="btn" id="amaps" href="#" target="_blank" rel="noopener">Ride it in Apple Maps</a>
+      <button class="btn" id="gpxOut">Export GPX</button>
+      <label class="btn" for="gpxIn">Import GPX</label>
+    </div>
+    <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Trips are saved on this phone only. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/Sortable.min.js"></script>
+<script>
+{
+const KEY='ridePlanner.v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Could not save on this phone')}}
+const db=load(); db.trips=db.trips||{}; db.prefs=db.prefs||{miles:true};
+
+let trip=blank();
+function blank(){return {id:uid(),name:'New ride',stops:[],avoidMw:false,updated:Date.now()}}
+let route=null, dirty=false;
+
+// map
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([54.2,-2.5],6);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const markers=L.layerGroup().addTo(map);
+const lineCasing=L.polyline([],{color:'#1b2226',weight:9,opacity:.55}).addTo(map);
+const line=L.polyline([],{color:'#ff6a13',weight:5}).addTo(map);
+let me=null;
+
+function layout(){
+  const h=$('top').offsetHeight;
+  document.documentElement.style.setProperty('--toph',h+8+'px');
+  $('fab').style.top=h+12+'px';
+}
+addEventListener('resize',layout); layout();
+
+let addMode=true;
+$('addMode').onclick=()=>{addMode=!addMode;$('addMode').classList.toggle('on',addMode);toast(addMode?'Tap the map to add stops':'Map taps no longer add stops')};
+map.on('click',e=>{
+  $('results').hidden=true;
+  if(!addMode) return;
+  addStop(e.latlng.lat,e.latlng.lng,null);
+});
+
+function addStop(lat,lng,name,at){
+  const s={id:uid(),lat:+lat.toFixed(6),lng:+lng.toFixed(6),name:name||('Stop '+(trip.stops.length+1))};
+  if(at==null) trip.stops.push(s); else trip.stops.splice(at,0,s);
+  changed();
+  if(!name) reverseName(s);
+}
+async function reverseName(s){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${s.lat}&lon=${s.lng}`,{headers:{'Accept-Language':'en-GB'}});
+    const j=await r.json(); const a=j.address||{};
+    const n=a.village||a.town||a.city||a.hamlet||a.suburb||a.road||(j.name)||'';
+    if(n && /^Stop \d+$/.test(s.name)){s.name=n;renderList();renderMarkers();}
+  }catch(e){}
+}
+
+function changed(){dirty=true;trip.updated=Date.now();renderMarkers();renderList();routeIt()}
+
+function icon(i,n){
+  const cls=i===0?'s':(i===n-1&&n>1?'e':'');
+  return L.divIcon({className:'',html:`<div class="pin ${cls}"><span>${i+1}</span></div>`,iconSize:[30,30],iconAnchor:[15,34]});
+}
+function renderMarkers(){
+  markers.clearLayers();
+  trip.stops.forEach((s,i)=>{
+    const m=L.marker([s.lat,s.lng],{icon:icon(i,trip.stops.length),draggable:true}).addTo(markers);
+    m.on('dragend',()=>{const p=m.getLatLng();s.lat=+p.lat.toFixed(6);s.lng=+p.lng.toFixed(6);changed()});
+    m.on('click',()=>{openSheet();const li=$('list').children[i];li&&li.scrollIntoView({block:'nearest'})});
+  });
+}
+
+const fmtD=m=>db.prefs.miles?(m/1609.344):(m/1000);
+const unit=()=>db.prefs.miles?'mi':'km';
+const fmtT=s=>{const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h+':'+String(m).padStart(2,'0')};
+function dShort(m){const v=fmtD(m);return (v<10?v.toFixed(1):Math.round(v))+' '+unit()}
+
+function renderList(){
+  const n=trip.stops.length;
+  $('list').innerHTML=trip.stops.map((s,i)=>{
+    const leg=route&&route.legs[i-1];
+    return `<li class="stop" data-id="${esc(s.id)}">
+      <span class="handle" aria-label="Drag to reorder">☰</span>
+      <span class="num">${i+1}</span>
+      <span><input value="${esc(s.name)}" data-i="${i}" aria-label="Stop name">${leg?`<span class="leg">${dShort(leg.distance)} · ${fmtT(leg.duration)} from stop ${i}</span>`:(i===0?'<span class="leg">Start</span>':'')}</span>
+      <button class="del" data-i="${i}" aria-label="Remove stop">✕</button></li>`}).join('');
+  $('nstops').innerHTML=`${n}<small>${n===1?'stop':'stops'}</small>`;
+  $('hint').hidden=n>=2;
+  $('hint').textContent=n===0?'Tap the map or search to add your first stop.':'Add one more stop to see the route.';
+  $('avoidMw').classList.toggle('on',!!trip.avoidMw);
+  $('unitsBtn').textContent=db.prefs.miles?'Miles':'Kilometres';
+  if(document.activeElement!==$('tripName')) $('tripName').value=trip.name;
+  summary();
+}
+function summary(){
+  const d=route?route.distance:0,t=route?route.duration:0;
+  $('dist').innerHTML=`${Math.round(fmtD(d))}<small>${unit()}</small>`;
+  $('time').innerHTML=`${fmtT(t)}<small>h</small>`;
+}
+
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('.del'); if(!b) return;
+  trip.stops.splice(+b.dataset.i,1); changed();
+});
+$('list').addEventListener('change',e=>{
+  if(e.target.matches('input')){trip.stops[+e.target.dataset.i].name=e.target.value.trim()||'Stop';dirty=true;renderMarkers()}
+});
+Sortable.create($('list'),{handle:'.handle',animation:150,ghostClass:'ghost',onEnd:ev=>{
+  if(ev.oldIndex===ev.newIndex) return;
+  const [s]=trip.stops.splice(ev.oldIndex,1); trip.stops.splice(ev.newIndex,0,s); changed();
+}});
+
+// routing (OSRM public server, free, car profile)
+let reqN=0;
+async function routeIt(){
+  const st=trip.stops, my=++reqN;
+  if(st.length<2){route=null;line.setLatLngs([]);lineCasing.setLatLngs([]);renderList();return}
+  const coords=st.map(s=>s.lng+','+s.lat).join(';');
+  const base=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
+  try{
+    let r=await fetch(base+(trip.avoidMw?'&exclude=motorway':''));
+    let j=await r.json();
+    if(j.code!=='Ok'&&trip.avoidMw){toast('Could not avoid motorways here, showing fastest route');r=await fetch(base);j=await r.json()}
+    if(my!==reqN) return;
+    if(j.code!=='Ok') throw new Error(j.message||j.code);
+    route=j.routes[0];
+    const ll=route.geometry.coordinates.map(c=>[c[1],c[0]]);
+    line.setLatLngs(ll); lineCasing.setLatLngs(ll);
+  }catch(e){
+    if(my!==reqN) return;
+    route=null;
+    const ll=st.map(s=>[s.lat,s.lng]); line.setLatLngs(ll); lineCasing.setLatLngs([]);
+    toast('No signal for routing, showing straight lines');
+  }
+  renderList();
+}
+
+// search (Nominatim, free)
+let qT=null;
+$('q').addEventListener('input',()=>{clearTimeout(qT);const v=$('q').value.trim();if(v.length<3){$('results').hidden=true;return}qT=setTimeout(()=>search(v),450)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qT);search($('q').value.trim());$('q').blur()}});
+let found=[];
+async function search(v){
+  if(!v) return;
+  try{
+    const c=map.getCenter();
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(v)}&viewbox=${c.lng-3},${c.lat+2},${c.lng+3},${c.lat-2}`,{headers:{'Accept-Language':'en-GB'}});
+    found=await r.json();
+    $('results').innerHTML=found.length?found.map((f,i)=>`<button data-i="${i}">${esc(f.display_name)}</button>`).join(''):'<button disabled>No places found</button>';
+    $('results').hidden=false;
+  }catch(e){toast('Search needs a signal')}
+}
+$('results').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-i]'); if(!b) return;
+  const f=found[+b.dataset.i];
+  addStop(+f.lat,+f.lon,f.display_name.split(',')[0]);
+  map.setView([+f.lat,+f.lon],Math.max(map.getZoom(),11));
+  $('results').hidden=true; $('q').value='';
+});
+
+// buttons
+$('locBtn').onclick=()=>{
+  if(!navigator.geolocation) return toast('Location not available');
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    if(me) me.setLatLng(ll); else me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1560bd',fillOpacity:1}).addTo(map);
+    map.setView(ll,13);
+    toast('Tap ＋ then the blue dot to start here');
+  },()=>toast('Allow location in Settings › Safari to use this'),{enableHighAccuracy:true,timeout:10000});
+};
+$('fitBtn').onclick=fit;
+function fit(){
+  const pts=line.getLatLngs().length?line.getLatLngs():trip.stops.map(s=>[s.lat,s.lng]);
+  if(!pts.length) return;
+  const sh=$('sheet').offsetHeight, th=$('top').offsetHeight;
+  map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[30,th+20],paddingBottomRight:[70,sh+20],maxZoom:14});
+}
+$('avoidMw').onclick=()=>{trip.avoidMw=!trip.avoidMw;dirty=true;renderList();routeIt()};
+$('unitsBtn').onclick=()=>{db.prefs.miles=!db.prefs.miles;store();renderList()};
+$('reverseBtn').onclick=()=>{trip.stops.reverse();changed()};
+$('loopBtn').onclick=()=>{if(!trip.stops.length)return;const s=trip.stops[0];addStop(s.lat,s.lng,s.name+' (finish)')};
+$('tripName').addEventListener('input',()=>{trip.name=$('tripName').value;dirty=true});
+$('tripName').addEventListener('blur',()=>{if(!trip.name.trim()){trip.name='New ride';$('tripName').value=trip.name}});
+
+const sheet=$('sheet');
+function openSheet(){sheet.classList.remove('min')}
+$('grab').onclick=()=>sheet.classList.toggle('min');
+
+// trips
+function saveTrip(quiet){
+  trip.updated=Date.now(); trip.name=trip.name.trim()||'New ride';
+  db.trips[trip.id]=JSON.parse(JSON.stringify(trip));
+  db.current=trip.id; store(); dirty=false;
+  if(!quiet) toast('Saved “'+trip.name+'”');
+}
+$('saveBtn').onclick=()=>saveTrip();
+function openTrip(id){
+  if(dirty&&trip.stops.length) saveTrip(true);
+  trip=JSON.parse(JSON.stringify(db.trips[id])); db.current=id; store(); dirty=false; route=null;
+  renderMarkers(); renderList(); routeIt().then(fit); closePanel();
+}
+function tripRow(t){
+  const n=t.stops.length;
+  const when=new Date(t.updated).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const del=pendingDel===t.id;
+  return `<div class="trip"><div class="t"><b>${esc(t.name)}</b><small>${n} ${n===1?'stop':'stops'} · saved ${when}${t.id===trip.id?' · open now':''}</small></div>
+  ${del?`<button class="btn red" data-del="${esc(t.id)}">Really delete?</button>`:`<button class="btn" data-open="${esc(t.id)}">Open</button><button class="btn red" data-ask="${esc(t.id)}" aria-label="Delete">✕</button>`}</div>`;
+}
+let pendingDel=null;
+function renderTrips(){
+  const ts=Object.values(db.trips).sort((a,b)=>b.updated-a.updated);
+  $('tripList').innerHTML=ts.length?ts.map(tripRow).join(''):'<p style="color:var(--mute)">No saved trips yet. Plan a ride and tap Save.</p>';
+  links();
+}
+$('tripList').addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]'),a=e.target.closest('[data-ask]'),d=e.target.closest('[data-del]');
+  if(o) openTrip(o.dataset.open);
+  if(a){pendingDel=a.dataset.ask;renderTrips()}
+  if(d){delete db.trips[d.dataset.del];if(d.dataset.del===trip.id)dirty=true;pendingDel=null;store();renderTrips();toast('Trip deleted')}
+});
+$('tripsBtn').onclick=()=>{pendingDel=null;renderTrips();$('panel').hidden=false};
+function closePanel(){$('panel').hidden=true}
+$('closePanel').onclick=closePanel;
+$('panel').addEventListener('click',e=>{if(e.target===$('panel'))closePanel()});
+$('newTrip').onclick=()=>{
+  if(dirty&&trip.stops.length) saveTrip(true);
+  trip=blank(); route=null; dirty=false; renderMarkers(); renderList(); routeIt(); closePanel();
+  setTimeout(()=>{$('tripName').select()},50);
+};
+$('dupTrip').onclick=()=>{trip=JSON.parse(JSON.stringify(trip));trip.id=uid();trip.name=trip.name+' (copy)';saveTrip();renderList();renderTrips()};
+
+function links(){
+  const s=trip.stops;
+  if(s.length<2){$('gmaps').href=$('amaps').href='#';return}
+  const p=x=>x.lat+','+x.lng;
+  const mid=s.slice(1,-1).slice(0,9).map(p).join('|');
+  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${p(s[0])}&destination=${p(s[s.length-1])}${mid?'&waypoints='+encodeURIComponent(mid):''}&travelmode=driving${trip.avoidMw?'&avoid=highways':''}`;
+  $('amaps').href=`https://maps.apple.com/?saddr=${p(s[0])}&daddr=${s.slice(1).map(p).join('+to:')}&dirflg=d`;
+}
+['gmaps','amaps'].forEach(id=>$(id).addEventListener('click',e=>{if(trip.stops.length<2){e.preventDefault();toast('Add at least 2 stops first')}}));
+
+// GPX
+function gpx(){
+  const x=s=>esc(s);
+  const wpts=trip.stops.map(s=>`  <wpt lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></wpt>`).join('\n');
+  const rte=trip.stops.map(s=>`    <rtept lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></rtept>`).join('\n');
+  const trk=route?route.geometry.coordinates.map(c=>`      <trkpt lat="${c[1]}" lon="${c[0]}"/>`).join('\n'):'';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Ride Planner" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${x(trip.name)}</name></metadata>
+${wpts}
+  <rte><name>${x(trip.name)}</name>
+${rte}
+  </rte>
+${trk?`  <trk><name>${x(trip.name)} (track)</name><trkseg>\n${trk}\n  </trkseg></trk>`:''}
+</gpx>`;
+}
+$('gpxOut').onclick=async()=>{
+  if(trip.stops.length<2) return toast('Add at least 2 stops first');
+  const fn=(trip.name.replace(/[^\w\- ]+/g,'').trim()||'ride')+'.gpx';
+  const file=new File([gpx()],fn,{type:'application/gpx+xml'});
+  try{ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:trip.name});return} }catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=fn;document.body.appendChild(a);a.click();a.remove();
+};
+$('gpxIn').onchange=async()=>{
+  const f=$('gpxIn').files[0]; if(!f) return;
+  try{
+    const doc=new DOMParser().parseFromString(await f.text(),'application/xml');
+    let pts=[...doc.getElementsByTagName('rtept')];
+    if(!pts.length) pts=[...doc.getElementsByTagName('wpt')];
+    if(!pts.length){const t=[...doc.getElementsByTagName('trkpt')];const step=Math.max(1,Math.ceil(t.length/20));pts=t.filter((_,i)=>i%step===0||i===t.length-1)}
+    if(!pts.length) throw 0;
+    if(dirty&&trip.stops.length) saveTrip(true);
+    const nm=doc.querySelector('metadata>name,rte>name,trk>name');
+    trip=blank(); trip.name=(nm&&nm.textContent.trim())||f.name.replace(/\.gpx$/i,'');
+    trip.stops=pts.map((p,i)=>{const n=p.getElementsByTagName('name')[0];return {id:uid(),lat:+(+p.getAttribute('lat')).toFixed(6),lng:+(+p.getAttribute('lon')).toFixed(6),name:(n&&n.textContent.trim())||('Stop '+(i+1))}});
+    saveTrip(true); route=null; renderMarkers(); renderList(); routeIt().then(fit); closePanel(); toast('Imported '+trip.stops.length+' stops');
+  }catch(e){toast('That file has no route or waypoints I can read')}
+  $('gpxIn').value='';
+};
+
+let tT=null;
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tT);tT=setTimeout(()=>t.hidden=true,2600)}
+
+// autosave the open trip if it was saved before
+setInterval(()=>{if(dirty&&db.trips[trip.id])saveTrip(true)},5000);
+addEventListener('pagehide',()=>{if(dirty&&db.trips[trip.id])saveTrip(true)});
+
+// boot: reopen last trip, else a sample ride
+if(db.current&&db.trips[db.current]){trip=JSON.parse(JSON.stringify(db.trips[db.current]))}
+else if(!Object.keys(db.trips).length){
+  trip={id:uid(),name:'Sample: Yorkshire Dales loop',avoidMw:true,updated:Date.now(),stops:[
+    {id:uid(),lat:54.0466,lng:-2.8007,name:'Lancaster'},
+    {id:uid(),lat:54.2001,lng:-2.6039,name:'Kirkby Lonsdale (Devil’s Bridge)'},
+    {id:uid(),lat:54.3044,lng:-2.1987,name:'Hawes'},
+    {id:uid(),lat:54.3355,lng:-2.2355,name:'Buttertubs Pass'},
+    {id:uid(),lat:54.0717,lng:-2.2738,name:'Settle'}]};
+}
+renderMarkers(); renderList(); routeIt().then(fit);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
