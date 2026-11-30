@@ -1,5 +1,5 @@
 // Keeps the app shell available with a weak signal. Map tiles and routing still need data.
-const C='ride-planner-v3';
+const C='ride-planner-v4';
 const SHELL=['./','./index.html','./manifest.json','./icon-192.png','./icon-180.png','./lib/leaflet.js','./lib/leaflet.css','./lib/Sortable.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

@@ -108,6 +108,8 @@ button{cursor:pointer}
 .banner .row{flex-wrap:wrap}
 .paste{display:flex;gap:8px;margin-top:4px}
 .paste input{flex:1;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
+.linkbox{font:700 24px/1.2 "Barlow Condensed",sans-serif;padding:14px;border:2px dashed var(--hv);border-radius:12px;text-align:center;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.btn:disabled{opacity:.5}
 .leaflet-popup-content{font:15px/1.35 Barlow,sans-serif;margin:10px 12px}
 .leaflet-popup-content .btn{height:34px;margin-top:6px;font-size:14px}
 </style>
@@ -180,6 +182,17 @@ button{cursor:pointer}
     <h3>Open a ride someone sent you</h3>
     <div class="paste"><input id="pasteLink" placeholder="Paste the link here" autocomplete="off" enterkeyhint="go"><button class="btn hv" id="pasteGo">Open</button></div>
     <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
+  </div>
+</div>
+
+<div class="panel" id="sharePanel" hidden>
+  <div class="pbox">
+    <h2>Send this ride</h2>
+    <p style="margin:0 0 6px;color:var(--mute)" id="shareTitle"></p>
+    <div class="linkbox" id="shareLink">Making a short link…</div>
+    <div class="grid2" style="margin-top:12px"><button class="btn hv" id="shareGo">Send to…</button><button class="btn" id="shareCopy">Copy link</button></div>
+    <button class="btn" id="shareClose" style="width:100%;margin-top:8px">Close</button>
+    <p style="color:var(--mute);font-size:14px;margin:12px 0 0">Anyone with the link sees the exact stops and route. Short links are made by is.gd, a free service.</p>
   </div>
 </div>
 
@@ -545,8 +558,8 @@ function links(){
 const b64u={enc:b=>{let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
   dec:t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(s,c=>c.charCodeAt(0))}};
 async function pipe(bytes,T){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer())}
-async function packTrip(t){
-  const r=t.route?Object.assign({},t.route,{g:route?encPoly(simplify(route.ll,0.00003)):t.route.g}):null;
+async function packTrip(t,tol){
+  const r=t.route?Object.assign({},t.route,{g:route?encPoly(simplify(route.ll,tol||0.00003)):t.route.g}):null;
   const o={v:1,n:t.name,a:t.avoidMw?1:0,s:t.stops.map(s=>[s.lat,s.lng,s.name,s.addr||'',s.fuel?1:0]),r:r&&{k:r.key,d:r.d,t:r.t,l:r.l,g:r.g}};
   const raw=new TextEncoder().encode(JSON.stringify(o));
   if(window.CompressionStream){try{return 'z'+b64u.enc(await pipe(raw,CompressionStream))}catch(e){}}
@@ -561,14 +574,40 @@ async function unpackTrip(code){
   if(o.r&&o.r.g){t.route={key:routeKey(t),d:o.r.d,t:o.r.t,l:o.r.l,g:o.r.g}}
   return t;
 }
+// is.gd: free link shortener, no account. JSONP because it does not allow direct browser requests.
+function jsonp(u,ms){return new Promise((ok,no)=>{const cb='cb'+uid();const el=document.createElement('script');const done=()=>{delete window[cb];el.remove();clearTimeout(tm)};
+  const tm=setTimeout(()=>{done();no(new Error('timeout'))},ms||8000);window[cb]=j=>{done();ok(j)};el.onerror=()=>{done();no(new Error('net'))};el.src=u+'&callback='+cb;document.head.appendChild(el)})}
+async function shorten(long){
+  const j=await jsonp('https://is.gd/create.php?format=json&url='+encodeURIComponent(long));
+  if(!j||!j.shorturl) throw new Error(j&&j.errormessage||'no short link');
+  return j.shorturl;
+}
+async function expand(short){
+  const j=await jsonp('https://is.gd/forward.php?format=json&shorturl='+encodeURIComponent(short));
+  if(!j||!j.url) throw new Error('not found'); return j.url;
+}
+let shareUrl='';
 async function send(){
   if(trip.stops.length<2) return toast('Add at least 2 stops first');
   if(dirty||!db.trips[trip.id]) saveTrip(true);
-  const url=location.origin+location.pathname+'#ride='+await packTrip(trip);
-  const text=`Here’s my ride “${trip.name}” (${route?dShort(route.distance)+', ':''}${trip.stops.length} stops). Open it in BBB Ride Planner:`;
-  try{ if(navigator.share){await navigator.share({title:trip.name,text,url});return} }catch(e){if(e.name==='AbortError')return}
-  try{await navigator.clipboard.writeText(url);toast('Link copied. Paste it into a message.')}catch(e){$('pasteLink').value=url;$('panel').hidden=false;$('pasteLink').select();toast('Copy this link and send it')}
+  const base=location.origin+location.pathname+'#ride=';
+  // keep the link under the shortener's size limit by easing off the line detail on very long rides
+  let long='';
+  for(const tol of [0.00003,0.0001,0.0002,0.0004,0.0008]){long=base+await packTrip(trip,tol);if(long.length<=4900)break}
+  $('shareTitle').textContent=trip.name;
+  $('shareLink').textContent='Making a short link…';
+  $('shareGo').disabled=true; $('sharePanel').hidden=false;
+  try{shareUrl=await shorten(long)}catch(e){shareUrl=long;toast('Could not shorten the link, sending the full one')}
+  $('shareLink').textContent=shareUrl.replace(/^https:\/\//,'');
+  $('shareGo').disabled=false;
 }
+async function shareNow(){
+  const text=`Here’s my ride “${trip.name}” (${route?dShort(route.distance)+', ':''}${trip.stops.length} stops) in BBB Ride Planner:`;
+  try{ if(navigator.share){await navigator.share({title:trip.name,text,url:shareUrl});$('sharePanel').hidden=true;return} }catch(e){if(e.name==='AbortError')return}
+  copyLink();
+}
+async function copyLink(){try{await navigator.clipboard.writeText(shareUrl);toast('Link copied. Paste it into a message.')}catch(e){toast('Press and hold the link to copy it')}}
+$('shareGo').onclick=shareNow; $('shareCopy').onclick=copyLink; $('shareClose').onclick=()=>{$('sharePanel').hidden=true};
 $('sendBtn').onclick=send; $('sendBtn2').onclick=send;
 
 let incoming=null;
@@ -585,7 +624,10 @@ $('bannerClose').onclick=()=>{$('banner').hidden=true};
 function readHash(h){const m=/[#&]ride=([A-Za-z0-9_-]+)/.exec(h||'');return m&&m[1]}
 function checkHash(){const c=readHash(location.hash);if(!c)return false;history.replaceState(null,'',location.pathname);receive(c);return true}
 addEventListener('hashchange',checkHash);
-$('pasteGo').onclick=()=>{const c=readHash($('pasteLink').value.trim());if(!c)return toast('Paste the whole link you were sent');$('pasteLink').value='';closePanel();receive(c)};
+$('pasteGo').onclick=async()=>{
+  let v=$('pasteLink').value.trim(), c=readHash(v);
+  if(!c&&/is\.gd\/\w+/.test(v)){try{c=readHash(await expand(v.match(/https?:\/\/is\.gd\/\w+/)?.[0]||'https://'+v.match(/is\.gd\/\w+/)[0]))}catch(e){return toast('Could not open that short link, check your signal')}}
+  if(!c)return toast('Paste the whole link you were sent');$('pasteLink').value='';closePanel();receive(c)};
 
 // ---------- GPX ----------
 function gpx(){
