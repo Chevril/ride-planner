@@ -110,6 +110,41 @@ button{cursor:pointer}
 .paste input{flex:1;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg)}
 .linkbox{font:700 24px/1.2 "Barlow Condensed",sans-serif;padding:14px;border:2px dashed var(--hv);border-radius:12px;text-align:center;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .btn:disabled{opacity:.5}
+.grp{font:700 18px "Barlow Condensed",sans-serif;margin:16px 0 0;padding-bottom:4px;border-bottom:2px solid var(--ink)}
+.grp small{font:500 13px Barlow,sans-serif;color:var(--mute);margin-left:6px}
+.field{display:grid;gap:4px;margin-top:10px}
+.field>span{font-size:13px;color:var(--mute);font-weight:600}
+.field input,.field select,.field textarea,.tin{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg);color:var(--ink)}
+.field textarea,textarea.tin{height:auto;min-height:72px;padding:8px 10px;resize:vertical;font:16px/1.4 Barlow,sans-serif}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.money{position:relative;display:block}.money::before{content:"£";position:absolute;left:10px;top:12px;color:var(--mute)}.money input{padding-left:22px}
+.tour{background:var(--soft);border-radius:14px;padding:12px;margin-top:12px}
+.tourhead{display:flex;gap:8px;align-items:center}
+.tourhead input{font:700 26px/1.1 "Barlow Condensed",sans-serif;border:0;border-bottom:1px dashed var(--mute);background:none;flex:1;padding:2px 0;color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5em,1fr));gap:8px;margin:12px 0}
+.stat{background:var(--bg);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font:700 24px/1.05 "Barlow Condensed",sans-serif;white-space:nowrap}
+.stat small{color:var(--mute);font-size:13px}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper b{font:700 24px "Barlow Condensed",sans-serif;min-width:1.5em;text-align:center}
+.stepper .btn{width:44px;padding:0;font-size:22px}
+.day{border:1px solid var(--line);border-radius:14px;margin-top:14px;overflow:hidden;background:var(--bg)}
+.dayhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:var(--tar);color:#fff;padding:10px 12px}
+.dayhead b{font:700 22px/1 "Barlow Condensed",sans-serif}
+.dayhead span{color:#c9d1d5;font-size:14px}
+.dayhead .ds{margin-left:auto;color:#fff;font-weight:600}
+.daybody{padding:4px 12px 12px}
+.sec{font:700 17px "Barlow Condensed",sans-serif;color:var(--hv);margin:14px 0 2px}
+.rrow{display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rrow .t{flex:1}
+.rrow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow small{color:var(--mute);font-size:13px}
+.rrow .btn{height:36px;padding:0 10px;font-size:14px}
+.pick{background:var(--soft);border-radius:10px;padding:4px 10px;margin-top:8px}
+.mute{color:var(--mute);font-size:14px}
+.warnbox{background:#fdecea;color:#8a1c1c;border-radius:10px;padding:10px;margin-top:8px;font-size:14px}
+.full{max-height:94%}
+.pbox a{color:var(--blue)}
 .leaflet-popup-content{font:15px/1.35 Barlow,sans-serif;margin:10px 12px}
 .leaflet-popup-content .btn{height:34px;margin-top:6px;font-size:14px}
 </style>
@@ -120,9 +155,10 @@ button{cursor:pointer}
 <header class="top" id="top">
   <div class="brand">BBB Ride Planner</div>
   <div class="row">
-    <input class="name" id="tripName" value="New ride" aria-label="Trip name" maxlength="60">
+    <input class="name" id="tripName" value="New ride" aria-label="Route name" maxlength="60">
     <button class="tb" id="saveBtn">Save</button>
-    <button class="tb hv" id="tripsBtn">Trips</button>
+    <button class="tb" id="tripsBtn">Routes</button>
+    <button class="tb hv" id="toursBtn">Trips</button>
   </div>
   <div class="search">
     <input id="q" type="search" placeholder="Search a town, pub, pass, postcode…" autocomplete="off" enterkeyhint="search">
@@ -166,12 +202,12 @@ button{cursor:pointer}
 
 <div class="panel" id="panel" hidden>
   <div class="pbox">
-    <div class="row" style="justify-content:space-between"><h2>Your trips</h2><button class="btn" id="closePanel">Close</button></div>
+    <div class="row" style="justify-content:space-between"><h2>Your routes</h2><button class="btn" id="closePanel">Close</button></div>
     <div id="tripList"></div>
-    <h3>This trip</h3>
+    <h3>This route</h3>
     <div class="grid2">
       <button class="btn hv" id="sendBtn2">Send to…</button>
-      <button class="btn" id="newTrip">New trip</button>
+      <button class="btn" id="newTrip">New route</button>
       <a class="btn" id="gmaps" href="#" target="_blank" rel="noopener">Ride it in Google Maps</a>
       <a class="btn" id="amaps" href="#" target="_blank" rel="noopener">Ride it in Apple Maps</a>
       <button class="btn" id="gpxOut">Export GPX</button>
@@ -181,7 +217,7 @@ button{cursor:pointer}
     <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
     <h3>Open a ride someone sent you</h3>
     <div class="paste"><input id="pasteLink" placeholder="Paste the link here" autocomplete="off" enterkeyhint="go"><button class="btn hv" id="pasteGo">Open</button></div>
-    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
+    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Routes and trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
   </div>
 </div>
 
@@ -194,6 +230,20 @@ button{cursor:pointer}
     <button class="btn" id="shareClose" style="width:100%;margin-top:8px">Close</button>
     <p style="color:var(--mute);font-size:14px;margin:12px 0 0">Anyone with the link sees the exact stops and route. Short links are made by is.gd, a free service.</p>
   </div>
+</div>
+
+<div class="panel" id="savePanel" hidden>
+  <div class="pbox">
+    <h2>Save route</h2>
+    <label class="field"><span>Route name</span><input id="saveName" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>Save to</span><select id="saveFolder"></select></label>
+    <label class="field" id="saveDayWrap"><span>Day</span><select id="saveDay"></select></label>
+    <div class="grid2" style="margin-top:14px"><button class="btn hv" id="saveGo">Save</button><button class="btn" id="saveCancel">Cancel</button></div>
+  </div>
+</div>
+
+<div class="panel" id="tourPanel" hidden>
+  <div class="pbox full" id="tourBox"></div>
 </div>
 
 <div class="toast" id="toast" hidden></div>
@@ -211,7 +261,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Could not save on this phone')}}
-const db=load(); db.trips=db.trips||{}; db.prefs=db.prefs||{miles:true}; if(db.prefs.fuel==null) db.prefs.fuel=true;
+const db=load(); db.trips=db.trips||{}; db.tours=db.tours||{}; db.prefs=db.prefs||{miles:true}; if(db.prefs.fuel==null) db.prefs.fuel=true;
 
 let trip=blank();
 function blank(){return {id:uid(),name:'New ride',stops:[],avoidMw:false,updated:Date.now()}}
@@ -499,7 +549,7 @@ function saveTrip(quiet){
   db.current=trip.id; store(); dirty=false;
   if(!quiet) toast('Saved “'+trip.name+'”');
 }
-$('saveBtn').onclick=()=>saveTrip();
+$('saveBtn').onclick=()=>openSave();
 function show(t){
   trip=t; route=null; dirty=false; clearFuel();
   renderMarkers(); renderList(); routeIt().then(fit);
@@ -508,25 +558,31 @@ function openTrip(id){
   if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
   db.current=id; store(); show(clone(db.trips[id])); closePanel();
 }
-function tripRow(t){
+function tripRow(t,tag){
   const n=t.stops.length;
   const when=new Date(t.updated).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
   const del=pendingDel===t.id;
   const mi=t.route?' · '+dShort(t.route.d):'';
-  return `<div class="trip"><div class="t"><b>${esc(t.name)}</b><small>${n} ${n===1?'stop':'stops'}${mi} · saved ${when}${t.id===trip.id?' · open now':''}</small></div>
+  return `<div class="trip"><div class="t"><b>${esc(t.name)}</b><small>${tag?esc(tag)+' · ':''}${n} ${n===1?'stop':'stops'}${mi} · saved ${when}${t.id===trip.id?' · open now':''}</small></div>
   ${del?`<button class="btn red" data-del="${esc(t.id)}">Really delete?</button>`:`<button class="btn" data-open="${esc(t.id)}">Open</button><button class="btn red" data-ask="${esc(t.id)}" aria-label="Delete">✕</button>`}</div>`;
 }
 let pendingDel=null;
 function renderTrips(){
   const ts=Object.values(db.trips).sort((a,b)=>b.updated-a.updated);
-  $('tripList').innerHTML=ts.length?ts.map(tripRow).join(''):'<p style="color:var(--mute)">No saved trips yet. Plan a ride and tap Save.</p>';
-  links();
+  if(!ts.length){$('tripList').innerHTML='<p style="color:var(--mute)">No saved routes yet. Plan a ride and tap Save.</p>';links();return}
+  const general=ts.filter(t=>!whereIs(t.id));
+  let h=`<div class="grp">General<small>${general.length} ${general.length===1?'route':'routes'}</small></div>`+(general.length?general.map(t=>tripRow(t)).join(''):'<p class="mute">Routes not in a trip appear here.</p>');
+  tours().forEach(tr=>{
+    const rows=[];tr.days.forEach((d,i)=>d.routes.forEach(id=>{const t=db.trips[id];if(t)rows.push(tripRow(t,'Day '+(i+1)))}));
+    if(rows.length) h+=`<div class="grp">${esc(tr.name)}<small>trip</small></div>`+rows.join('');
+  });
+  $('tripList').innerHTML=h; links();
 }
 $('tripList').addEventListener('click',e=>{
   const o=e.target.closest('[data-open]'),a=e.target.closest('[data-ask]'),d=e.target.closest('[data-del]');
   if(o) openTrip(o.dataset.open);
   if(a){pendingDel=a.dataset.ask;renderTrips()}
-  if(d){delete db.trips[d.dataset.del];if(d.dataset.del===trip.id)dirty=true;pendingDel=null;store();renderTrips();toast('Trip deleted')}
+  if(d){unassign(d.dataset.del);delete db.trips[d.dataset.del];if(d.dataset.del===trip.id)dirty=true;pendingDel=null;store();renderTrips();toast('Route deleted')}
 });
 $('tripsBtn').onclick=()=>{pendingDel=null;renderTrips();$('panel').hidden=false};
 function closePanel(){$('panel').hidden=true}
@@ -534,10 +590,181 @@ $('closePanel').onclick=closePanel;
 $('panel').addEventListener('click',e=>{if(e.target===$('panel'))closePanel()});
 $('newTrip').onclick=()=>{
   if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
-  show(blank()); closePanel();
+  pendingAssign=null; show(blank()); closePanel();
   setTimeout(()=>{$('tripName').select()},50);
 };
 $('dupTrip').onclick=()=>{trip=clone(trip);trip.id=uid();trip.name=trip.name+' (copy)';saveTrip();renderList();renderTrips()};
+
+// ---------- multi-day trips (stored as db.tours; single routes stay in db.trips) ----------
+const tours=()=>Object.values(db.tours).sort((a,b)=>(a.start||'9')<(b.start||'9')?-1:(a.start||'9')>(b.start||'9')?1:b.updated-a.updated);
+const newDay=()=>({id:uid(),routes:[],hotel:{name:'',addr:'',rooms:'',cost:'',pp:''},notes:''});
+const money=v=>(+v||0).toLocaleString('en-GB',{style:'currency',currency:'GBP',minimumFractionDigits:(+v||0)%1?2:0});
+function dayDate(tr,i){if(!tr.start)return '';const d=new Date(tr.start+'T12:00:00');d.setDate(d.getDate()+i);return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}
+function whereIs(rid){for(const tr of Object.values(db.tours)){const i=tr.days.findIndex(d=>d.routes.includes(rid));if(i>=0)return {tr,i}}return null}
+function unassign(rid){Object.values(db.tours).forEach(tr=>tr.days.forEach(d=>{d.routes=d.routes.filter(x=>x!==rid)}))}
+function assign(rid,tourId,dayIdx){unassign(rid);if(!tourId)return;const tr=db.tours[tourId];if(!tr)return;const d=tr.days[dayIdx]||tr.days[0];if(d&&!d.routes.includes(rid))d.routes.push(rid);tr.updated=Date.now()}
+function routeStats(ids){let d=0,t=0;ids.forEach(id=>{const r=db.trips[id];if(r&&r.route){d+=r.route.d;t+=r.route.t}});return {d,t}}
+
+// Save panel: name the route and file it in General or a trip and day
+let pendingAssign=null;
+function fillDays(tourId,sel){
+  const tr=db.tours[tourId];$('saveDayWrap').hidden=!tr;if(!tr)return;
+  $('saveDay').innerHTML=tr.days.map((d,i)=>`<option value="${i}">Day ${i+1}${tr.start?' · '+dayDate(tr,i):''}${d.hotel.name?' · '+esc(d.hotel.name):''}</option>`).join('');
+  $('saveDay').value=String(Math.min(sel||0,tr.days.length-1));
+}
+function openSave(){
+  if(trip.stops.length<1) return toast('Add some stops first');
+  const w=db.trips[trip.id]?whereIs(trip.id):null;
+  const cur=w?{tour:w.tr.id,day:w.i}:(pendingAssign||{tour:'',day:0});
+  $('saveName').value=/^(New ride|Sample: )/.test(trip.name)&&!db.trips[trip.id]?'':trip.name;
+  $('saveName').placeholder=trip.name;
+  $('saveFolder').innerHTML='<option value="">General routes</option>'+tours().map(t=>`<option value="${esc(t.id)}">Trip: ${esc(t.name)}</option>`).join('');
+  $('saveFolder').value=cur.tour&&db.tours[cur.tour]?cur.tour:'';
+  fillDays($('saveFolder').value,cur.day);
+  $('savePanel').hidden=false;
+}
+$('saveFolder').onchange=()=>fillDays($('saveFolder').value,0);
+$('saveCancel').onclick=()=>{$('savePanel').hidden=true};
+$('saveGo').onclick=()=>{
+  const n=$('saveName').value.trim(); if(n) trip.name=n;
+  saveTrip(true);
+  const tid=$('saveFolder').value; assign(trip.id,tid,+$('saveDay').value); pendingAssign=null; store();
+  $('savePanel').hidden=true; renderList();
+  toast(tid?`Saved to ${db.tours[tid].name}, Day ${+$('saveDay').value+1}`:'Saved to General routes');
+};
+
+// Trips panel
+let tourView=null, pickDay=null, askDel=null, askDrop=false;
+function openTours(id){tourView=id||null;pickDay=null;askDel=null;askDrop=false;renderTours();$('tourPanel').hidden=false}
+$('toursBtn').onclick=()=>openTours(tourView&&db.tours[tourView]?tourView:null);
+$('tourPanel').addEventListener('click',e=>{if(e.target===$('tourPanel'))$('tourPanel').hidden=true});
+function hasContent(d){return d.routes.length||d.notes.trim()||Object.values(d.hotel).some(v=>String(v).trim())}
+function tourTotals(tr){
+  const all=tr.days.flatMap(d=>d.routes);const r=routeStats(all);
+  const hotel=tr.days.reduce((a,d)=>a+(+d.hotel.cost||0),0), pp=tr.days.reduce((a,d)=>a+(+d.hotel.pp||0),0);
+  const nights=tr.days.filter(d=>d.hotel.name.trim()||+d.hotel.cost||+d.hotel.pp).length;
+  return {...r,hotel,pp,nights,routes:all.length};
+}
+function statsHtml(tr){const t=tourTotals(tr);return `
+  <div class="stat"><b>${tr.days.length}</b><small>${tr.days.length===1?'day':'days'}</small></div>
+  <div class="stat"><b>${t.d?Math.round(fmtD(t.d)):0} ${unit()}</b><small>${t.routes} ${t.routes===1?'route':'routes'}</small></div>
+  <div class="stat"><b>${fmtT(t.t)}</b><small>riding</small></div>
+  <div class="stat"><b>${money(t.hotel)}</b><small>hotel bookings</small></div>
+  <div class="stat"><b>${money(t.pp)}</b><small>per person, ${t.nights} ${t.nights===1?'night':'nights'}</small></div>`}
+function renderTours(){
+  const box=$('tourBox');
+  if(!tourView||!db.tours[tourView]){
+    const ts=tours();
+    box.innerHTML=`<div class="row" style="justify-content:space-between"><h2>Your trips</h2><button class="btn" data-act="close">Close</button></div>
+    <p class="mute" style="margin:0">A trip is a multi-day ride: each day has its routes, a hotel and notes.</p>
+    ${ts.map(tr=>{const t=tourTotals(tr);const del=askDel===tr.id;return `<div class="trip"><div class="t"><b>${esc(tr.name)}</b><small>${tr.start?dayDate(tr,0)+' · ':''}${tr.days.length} ${tr.days.length===1?"day":"days"} · ${t.d?dShort(t.d)+' · ':''}${money(t.hotel)} hotels</small></div>
+      ${del?`<button class="btn red" data-act="delTour" data-t="${esc(tr.id)}">Really delete?</button>`:`<button class="btn" data-act="openTour" data-t="${esc(tr.id)}">Open</button><button class="btn red" data-act="askDel" data-t="${esc(tr.id)}" aria-label="Delete trip">✕</button>`}</div>`}).join('')||'<p class="mute">No trips yet.</p>'}
+    <h3>New trip</h3>
+    <label class="field"><span>Trip name</span><input id="ntName" placeholder="e.g. Wales & the Marches" maxlength="60"></label>
+    <div class="f2"><label class="field"><span>Number of days</span><input id="ntDays" type="number" inputmode="numeric" min="1" max="60" value="3"></label>
+    <label class="field"><span>First day (optional)</span><input id="ntStart" type="date"></label></div>
+    <button class="btn hv" data-act="create" style="width:100%;margin-top:12px">Create trip</button>
+    <p class="mute" style="margin-top:12px">Deleting a trip keeps its routes; they move to General.</p>`;
+    return;
+  }
+  const tr=db.tours[tourView];
+  const last=tr.days[tr.days.length-1];
+  box.innerHTML=`<div class="row" style="justify-content:space-between"><button class="btn" data-act="back">‹ All trips</button><button class="btn" data-act="close">Close</button></div>
+  <div class="tour">
+    <div class="tourhead"><input data-f="name" value="${esc(tr.name)}" aria-label="Trip name" maxlength="60"></div>
+    <div class="stats" id="tourStats">${statsHtml(tr)}</div>
+    <div class="f2" style="align-items:end">
+      <div class="field"><span>Days</span><div class="stepper"><button class="btn" data-act="dayMinus" aria-label="Remove last day">−</button><b>${tr.days.length}</b><button class="btn" data-act="dayPlus" aria-label="Add a day">+</button></div></div>
+      <label class="field"><span>First day</span><input type="date" data-f="start" value="${esc(tr.start||'')}"></label>
+    </div>
+    ${askDrop?`<div class="warnbox">Day ${tr.days.length} has ${[last.routes.length?'routes':'',last.hotel.name||last.hotel.cost||last.hotel.pp?'a hotel':'',last.notes.trim()?'notes':''].filter(Boolean).join(', ')}. Remove it? Its routes move to General.<div class="row" style="margin-top:8px"><button class="btn red" data-act="dayDrop">Remove Day ${tr.days.length}</button><button class="btn" data-act="dayKeep">Keep it</button></div></div>`:''}
+    <label class="field"><span>Trip notes: tolls, ferries, bookings, kit, who's coming</span><textarea data-f="notes" rows="3" placeholder="e.g. Ferry Holyhead–Dublin 08:10, booking ref ABC123. Toll bridge £2 cash.">${esc(tr.notes||'')}</textarea></label>
+  </div>
+  ${tr.days.map((d,i)=>{const st=routeStats(d.routes);return `<div class="day">
+    <div class="dayhead"><b>Day ${i+1}</b><span>${dayDate(tr,i)}</span><span class="ds">${d.routes.length?dShort(st.d)+' · '+fmtT(st.t):'No route yet'}</span></div>
+    <div class="daybody">
+      <div class="sec">Routes</div>
+      ${d.routes.map(id=>{const r=db.trips[id];if(!r)return '';return `<div class="rrow"><span class="t"><b>${esc(r.name)}</b><small>${r.stops.length} stops${r.route?' · '+dShort(r.route.d)+' · '+fmtT(r.route.t):''}</small></span>
+        <button class="btn" data-act="openRoute" data-r="${esc(id)}">Open</button><button class="btn" data-act="unassign" data-r="${esc(id)}" aria-label="Move to General">✕</button></div>`}).join('')||'<p class="mute" style="margin:4px 0">No routes for this day yet.</p>'}
+      ${pickDay===i?pickerHtml(tr,i):''}
+      <div class="grid2" style="margin-top:8px"><button class="btn" data-act="pick" data-d="${i}">${pickDay===i?'Hide list':'+ Saved route'}</button><button class="btn hv" data-act="plan" data-d="${i}">Plan new route</button></div>
+      <div class="sec">Hotel</div>
+      <label class="field"><span>Hotel name</span><input data-f="days.${i}.hotel.name" value="${esc(d.hotel.name)}" placeholder="e.g. The Wheatsheaf Inn"></label>
+      <label class="field"><span>Address</span><input data-f="days.${i}.hotel.addr" value="${esc(d.hotel.addr)}" placeholder="Street, town, postcode"></label>
+      <p style="margin:6px 0 0" id="hl${i}">${hotelLinks(d,i)}</p>
+      <label class="field"><span>Rooms booked</span><input data-f="days.${i}.hotel.rooms" value="${esc(d.hotel.rooms)}" placeholder="e.g. 3 x doubles"></label>
+      <div class="f2"><label class="field"><span>Cost per booking</span><span class="money"><input data-f="days.${i}.hotel.cost" value="${esc(d.hotel.cost)}" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></span></label>
+      <label class="field"><span>Per person per night</span><span class="money"><input data-f="days.${i}.hotel.pp" value="${esc(d.hotel.pp)}" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0"></span></label></div>
+      <div class="sec">Notes</div>
+      <textarea class="tin" data-f="days.${i}.notes" rows="2" placeholder="Tolls, ferries, fuel, places to see…">${esc(d.notes)}</textarea>
+    </div></div>`}).join('')}
+  <p class="mute" style="margin-top:14px">Changes save as you type.</p>`;
+}
+function hotelLinks(d,i){return d.hotel.addr.trim()?`<a href="https://maps.apple.com/?q=${encodeURIComponent((d.hotel.name+' '+d.hotel.addr).trim())}" target="_blank" rel="noopener">Show hotel in Maps</a> · <a href="#" data-act="hotelStop" data-d="${i}">Use as end of Day ${i+1}</a>`:''}
+function pickerHtml(tr,i){
+  const here=new Set(tr.days[i].routes);
+  const all=Object.values(db.trips).filter(r=>!here.has(r.id)).sort((a,b)=>{const wa=whereIs(a.id)?1:0,wb=whereIs(b.id)?1:0;return wa-wb||b.updated-a.updated});
+  if(!all.length) return '<div class="pick"><p class="mute">No other saved routes. Plan one, then save it here.</p></div>';
+  return '<div class="pick">'+all.map(r=>{const w=whereIs(r.id);return `<div class="rrow"><span class="t"><b>${esc(r.name)}</b><small>${w?esc(w.tr.name)+' · Day '+(w.i+1):'General'}${r.route?' · '+dShort(r.route.d):''}</small></span><button class="btn hv" data-act="assign" data-r="${esc(r.id)}" data-d="${i}">${w?'Move here':'Add'}</button></div>`}).join('')+'</div>';
+}
+let tourSaveT=null;
+$('tourBox').addEventListener('input',e=>{
+  const f=e.target.dataset.f; if(!f) return;
+  const tr=db.tours[tourView]; if(!tr) return;
+  const path=f.split('.'); let o=tr; for(let k=0;k<path.length-1;k++) o=o[path[k]];
+  o[path[path.length-1]]=e.target.value; tr.updated=Date.now();
+  clearTimeout(tourSaveT); tourSaveT=setTimeout(store,400);
+  if(/cost|pp|hotel\.name/.test(f)) $('tourStats').innerHTML=statsHtml(tr);
+  const m=/^days\.(\d+)\.hotel\.(addr|name)$/.exec(f); if(m){const el=$('hl'+m[1]);if(el)el.innerHTML=hotelLinks(tr.days[+m[1]],+m[1])}
+});
+$('tourBox').addEventListener('change',e=>{if(e.target.dataset.f==='start')renderTours()});
+$('tourBox').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b) return;
+  const act=b.dataset.act, tr=db.tours[tourView], d=+b.dataset.d, r=b.dataset.r;
+  if(b.tagName==='A') e.preventDefault();
+  switch(act){
+    case 'close': $('tourPanel').hidden=true; break;
+    case 'back': tourView=null; askDel=null; renderTours(); break;
+    case 'openTour': openTours(b.dataset.t); break;
+    case 'askDel': askDel=b.dataset.t; renderTours(); break;
+    case 'delTour': delete db.tours[b.dataset.t]; askDel=null; store(); renderTours(); toast('Trip deleted, its routes are in General'); break;
+    case 'create':{
+      const n=Math.max(1,Math.min(60,parseInt($('ntDays').value)||1));
+      const t={id:uid(),name:$('ntName').value.trim()||'New trip',start:$('ntStart').value||'',notes:'',days:Array.from({length:n},newDay),updated:Date.now()};
+      db.tours[t.id]=t; store(); openTours(t.id); break;}
+    case 'dayPlus': tr.days.push(newDay()); askDrop=false; store(); renderTours(); break;
+    case 'dayMinus': if(tr.days.length<=1) return toast('A trip needs at least one day');
+      if(hasContent(tr.days[tr.days.length-1])){askDrop=true;renderTours();break}
+      tr.days.pop(); store(); renderTours(); break;
+    case 'dayDrop': tr.days.pop(); askDrop=false; store(); renderTours(); break;
+    case 'dayKeep': askDrop=false; renderTours(); break;
+    case 'pick': pickDay=pickDay===d?null:d; renderTours(); break;
+    case 'assign': assign(r,tr.id,d); pickDay=null; store(); renderTours(); break;
+    case 'unassign': unassign(r); store(); renderTours(); toast('Moved to General routes'); break;
+    case 'openRoute': $('tourPanel').hidden=true; openTrip(r); break;
+    case 'plan':
+      if(dirty&&trip.stops.length&&db.trips[trip.id]) saveTrip(true);
+      pendingAssign={tour:tr.id,day:d}; $('tourPanel').hidden=true;
+      show(blank()); trip.name=`${tr.name} – Day ${d+1}`; renderList();
+      if(d>0){const prev=tr.days[d-1];const h=prev.hotel;const lastR=prev.routes.map(id=>db.trips[id]).filter(Boolean).pop();
+        const end=lastR&&lastR.stops[lastR.stops.length-1]; if(end){addStop(end.lat,end.lng,h.name.trim()||end.name,null,{addr:end.addr})}}
+      sheet.classList.remove('min');
+      toast(`Planning Day ${d+1}. Add stops, then tap Save.`); break;
+    case 'hotelStop': hotelAsStop(tr,d); break;
+  }
+});
+async function hotelAsStop(tr,i){
+  const h=tr.days[i].hotel, q=(h.name+', '+h.addr).trim();
+  try{
+    const res=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(h.addr)}`,{headers:{'Accept-Language':'en-GB'}});
+    const f=(await res.json())[0]; if(!f) return toast('Could not find that address on the map');
+    const rid=tr.days[i].routes[tr.days[i].routes.length-1];
+    $('tourPanel').hidden=true;
+    if(rid&&db.trips[rid]){openTrip(rid)} else {pendingAssign={tour:tr.id,day:i};show(blank());trip.name=`${tr.name} – Day ${i+1}`}
+    addStop(+f.lat,+f.lon,h.name.trim()||'Hotel',null,{addr:q});
+    toast('Hotel added as the last stop. Tap Save to keep it.');
+  }catch(e){toast('Address lookup needs a signal')}
+}
 
 // ---------- hand-off to Google / Apple Maps, using place names instead of dropped pins ----------
 function label(s){
