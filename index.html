@@ -145,6 +145,16 @@ button{cursor:pointer}
 .mute{color:var(--mute);font-size:14px}
 .warnbox{background:#fdecea;color:#8a1c1c;border-radius:10px;padding:10px;margin-top:8px;font-size:14px}
 .full{max-height:94%}
+.offline{position:fixed;left:50%;transform:translateX(-50%);z-index:960;background:var(--tar);color:#fff;border:1px solid var(--hv);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;max-width:calc(100% - 150px);overflow:hidden;text-overflow:ellipsis}
+.leg .over,.rrow small .over{color:#c62828;font-weight:600}
+.fuelwarn{margin:6px 16px 0;background:#fdecea;color:#8a1c1c;border-radius:10px;padding:8px 10px;font-size:14px}
+.range{display:flex;align-items:center;gap:6px;margin-left:auto;font:500 13px Barlow,sans-serif;color:var(--mute)}
+.range input{width:64px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;font-size:16px;background:var(--bg);color:var(--ink);text-align:right}
+.parts{display:grid;gap:6px;margin-top:8px}
+.parts a{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;text-decoration:none}
+.parts small{color:var(--mute)}
+.glinks{font-size:13px;margin-top:2px}
+.glinks a{color:var(--blue);margin-right:10px;white-space:nowrap}
 .pbox a{color:var(--blue)}
 .leaflet-popup-content{font:15px/1.35 Barlow,sans-serif;margin:10px 12px}
 .leaflet-popup-content .btn{height:34px;margin-top:6px;font-size:14px}
@@ -215,10 +225,11 @@ button{cursor:pointer}
       <label class="btn" for="gpxIn">Import GPX</label>
       <button class="btn" id="dupTrip">Save as copy</button>
     </div>
+    <div class="parts" id="gmapsParts" hidden></div>
     <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
     <h3>Open a ride or trip someone sent you</h3>
     <div class="paste"><input id="pasteLink" placeholder="Paste the link here" autocomplete="off" enterkeyhint="go"><button class="btn hv" id="pasteGo">Open</button></div>
-    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Routes and trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish.</p>
+    <p style="color:var(--mute);font-size:14px;margin:14px 0 0">Routes and trips are saved on this phone only. Send to shares a link with the exact route; anyone can open it. GPX files work with Garmin, TomTom, Calimoto and most bike sat-navs. Google Maps takes up to 9 stops between start and finish, so longer routes are split into parts: open the next part when you reach the end of one. For riding with no signal, download the area in Google Maps first (Offline maps in your Google account menu).</p>
   </div>
 </div>
 
@@ -240,7 +251,7 @@ button{cursor:pointer}
     <div class="linkbox" id="pdfStatus">Making the PDF…</div>
     <div class="grid2" style="margin-top:12px"><button class="btn hv" id="pdfShare" disabled>Save or send…</button><a class="btn" id="pdfOpen" href="#" target="_blank" rel="noopener">Open PDF</a></div>
     <button class="btn" id="pdfClose" style="width:100%;margin-top:8px">Close</button>
-    <p style="color:var(--mute);font-size:14px;margin:12px 0 0">Save or send opens the share sheet: pick Save to Files, Mail, Messages or WhatsApp. The map needs a signal; without one the PDF has the route lines on a plain background.</p>
+    <p style="color:var(--mute);font-size:14px;margin:12px 0 0">Tap Save or send, then Save to Files, to keep a copy that opens with no signal. Each route has its Google Maps links in the PDF, so you can start navigation from Files too. Map areas you have viewed are drawn offline; others show the route on a plain background.</p>
   </div>
 </div>
 
@@ -258,6 +269,7 @@ button{cursor:pointer}
   <div class="pbox full" id="tourBox"></div>
 </div>
 
+<div class="offline" id="offline" hidden>Offline · saved trips still work</div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="lib/leaflet.js"></script>
@@ -265,7 +277,7 @@ button{cursor:pointer}
 <script>
 {
 const KEY='ridePlanner.v1';
-const MI=1609.344, FUEL_EVERY=100*MI, FUEL_WINDOW=25*MI;
+const MI=1609.344;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -274,6 +286,19 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
 function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Could not save on this phone')}}
 const db=load(); db.trips=db.trips||{}; db.tours=db.tours||{}; db.prefs=db.prefs||{miles:true}; if(db.prefs.fuel==null) db.prefs.fuel=true;
+// tank range: plan a fill-up before 80% of it, so there is always a reserve
+const rangeM=()=>db.prefs.rangeM||125*MI;
+const fuelEvery=()=>rangeM()*0.8, fuelWindow=()=>Math.min(25*MI,fuelEvery()*0.25);
+// stretches between fill-ups (the start, stops marked as fuel, the finish) that are longer than the tank range
+function fuelGaps(stops,legs){
+  const R=rangeM(), over=[], since=[0]; let run=0, from=0;
+  for(let i=1;i<stops.length;i++){
+    run+=legs[i-1]||0; since[i]=run;
+    if(stops[i].fuel||i===stops.length-1){if(run>R)over.push({from,to:i,d:run});run=0;from=i}
+  }
+  return {over,since,R};
+}
+const routeGaps=r=>r&&r.route&&r.route.l?fuelGaps(r.stops,r.route.l.map(x=>x[0])):{over:[],since:[],R:rangeM()};
 
 let trip=blank();
 function blank(){return {id:uid(),name:'New ride',stops:[],avoidMw:false,updated:Date.now()}}
@@ -293,7 +318,7 @@ function unpackRoute(p){return {distance:p.d,duration:p.t,legs:p.l.map(x=>({dist
 
 // ---------- map ----------
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([54.2,-2.5],6);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,crossOrigin:true,attribution:'© OpenStreetMap contributors'}).addTo(map);
 const lineCasing=L.polyline([],{color:'#1b2226',weight:9,opacity:.55}).addTo(map);
 const line=L.polyline([],{color:'#ff6a13',weight:5}).addTo(map);
 const fuelLayer=L.layerGroup().addTo(map);
@@ -305,6 +330,7 @@ function layout(){
   document.documentElement.style.setProperty('--toph',h+8+'px');
   $('fab').style.top=h+12+'px';
   $('banner').style.top=h+12+'px';
+  $('offline').style.top=h+12+'px';
 }
 addEventListener('resize',layout); layout();
 
@@ -357,12 +383,14 @@ function dShort(m){const v=fmtD(m);return (v<10?v.toFixed(1):Math.round(v))+' '+
 
 function renderList(){
   const n=trip.stops.length;
+  const fg=db.prefs.fuel&&route?fuelGaps(trip.stops,route.legs.map(l=>l.distance)):null;
   $('list').innerHTML=trip.stops.map((s,i)=>{
     const leg=route&&route.legs[i-1];
+    const far=fg&&fg.since[i]>fg.R?` · <span class="over">${dShort(fg.since[i])} since fuel</span>`:'';
     return `<li class="stop" data-id="${esc(s.id)}">
       <span class="handle" aria-label="Drag to reorder">☰</span>
       <span class="num">${i+1}</span>
-      <span><input value="${esc(s.name)}" data-i="${i}" aria-label="Stop name">${leg?`<span class="leg">${s.fuel?'Fuel · ':''}${dShort(leg.distance)} · ${fmtT(leg.duration)} from stop ${i}</span>`:(i===0?'<span class="leg">Start</span>':'')}</span>
+      <span><input value="${esc(s.name)}" data-i="${i}" aria-label="Stop name">${leg?`<span class="leg">${s.fuel?'Fuel · ':''}${dShort(leg.distance)} · ${fmtT(leg.duration)} from stop ${i}${far}</span>`:(i===0?'<span class="leg">Start</span>':'')}</span>
       <button class="del" data-i="${i}" aria-label="Remove stop">✕</button></li>`}).join('');
   $('nstops').innerHTML=`${n}<small>${n===1?'stop':'stops'}</small>`;
   $('hint').hidden=n>=2;
@@ -420,7 +448,7 @@ async function routeIt(){
   }
 }
 
-// ---------- fuel stops: a station before every 100 miles (OpenStreetMap via Overpass) ----------
+// ---------- fuel stops: a station before every 80% of the tank range (OpenStreetMap via Overpass) ----------
 const PUMP='<svg viewBox="0 0 24 24"><path d="M4 3h9a1 1 0 0 1 1 1v7h1.5A2.5 2.5 0 0 1 18 13.5V17a1 1 0 0 0 2 0V9.4l-2.7-2.7 1.4-1.4L22 8.6V17a3 3 0 0 1-6 0v-3.5a.5.5 0 0 0-.5-.5H14v8H3V4a1 1 0 0 1 1-1zm1 2v5h7V5H5z"/></svg>';
 const fuelCache={};
 let fuelN=0;
@@ -438,8 +466,9 @@ async function stationsAlong(seg){
 }
 async function findFuel(){
   const my=++fuelN;
+  const FUEL_EVERY=fuelEvery(), FUEL_WINDOW=fuelWindow();
   if(!db.prefs.fuel||!route||route.distance<=FUEL_EVERY){clearFuel();return}
-  const key=trip.route&&trip.route.key; if(key&&fuelCache[key]){fuel=fuelCache[key];drawFuel();return}
+  const key=trip.route&&trip.route.key&&trip.route.key+'|'+Math.round(FUEL_EVERY); if(key&&fuelCache[key]){fuel=fuelCache[key];drawFuel();return}
   const ll=route.ll, cum=cumDist(ll), total=cum[cum.length-1];
   // stops marked as fuel stops count as a fill-up
   const legEnds=[];let acc=0;route.legs.forEach((l,i)=>{acc+=l.distance;legEnds.push({at:acc*total/route.distance,stop:trip.stops[i+1]})});
@@ -470,8 +499,8 @@ function fuelIcon(w){return L.divIcon({className:'',html:`<div class="pump${w?' 
 function drawFuel(){
   fuelLayer.clearLayers();
   if(!route) return renderFuel();
-  const ll=route.ll,cum=cumDist(ll),total=cum[cum.length-1];
-  for(let m=FUEL_EVERY;m<total;m+=FUEL_EVERY){const p=pointAt(ll,cum,m);L.marker(p,{interactive:false,icon:L.divIcon({className:'',html:`<span class="mile">${Math.round(m/MI)} mi</span>`,iconSize:null,iconAnchor:[-6,8]})}).addTo(fuelLayer)}
+  const ll=route.ll,cum=cumDist(ll),total=cum[cum.length-1],FUEL_EVERY=fuelEvery();
+  for(let m=FUEL_EVERY;m<total;m+=FUEL_EVERY){const p=pointAt(ll,cum,m);L.marker(p,{interactive:false,icon:L.divIcon({className:'',html:`<span class="mile">${dShort(m)}</span>`,iconSize:null,iconAnchor:[-6,8]})}).addTo(fuelLayer)}
   fuel.forEach((f,i)=>{
     const m=L.marker([f.lat,f.lng],{icon:fuelIcon(f.warn),zIndexOffset:500}).addTo(fuelLayer);
     m.bindPopup(`<b>${esc(f.name)}</b><br><small>${f.warn?'Plan to fill up before this point':`At ${dShort(f.at)}${f.place?' · '+esc(f.place):''}`}</small>${f.warn?'':`<br><button class="btn hv" data-addfuel="${i}">Add as a stop</button>`}`);
@@ -481,8 +510,11 @@ function drawFuel(){
 function renderFuel(){
   const el=$('fuelList');
   if(!db.prefs.fuel||!route){el.innerHTML='';return}
-  if(route.distance<=FUEL_EVERY){el.innerHTML=`<div class="fuelhead">Fuel stops <small>Ride is under 100 mi, no fuel stop needed</small></div>`;return}
-  el.innerHTML=`<div class="fuelhead">Fuel stops <small>one before every 100 mi</small></div>`+(fuel.length?fuel.map((f,i)=>`
+  const FUEL_EVERY=fuelEvery(), fg=fuelGaps(trip.stops,route.legs.map(l=>l.distance));
+  const head=`<div class="fuelhead">Fuel stops <label class="range">Tank range <input id="rangeIn" type="number" inputmode="numeric" min="20" max="600" value="${Math.round(fmtD(rangeM()))}"> ${unit()}</label></div>`;
+  const warn=fg.over.length?`<div class="fuelwarn">${fg.over.map(g=>`Stops ${g.from+1} to ${g.to+1}: ${dShort(g.d)} with no fuel stop, more than your ${dShort(fg.R)} range.`).join('<br>')} Add a fuel stop from the list below, or mark one of your stops as fuel.</div>`:'';
+  if(route.distance<=FUEL_EVERY){el.innerHTML=head+warn+`<div class="empty">This ride is within your range, with a reserve. No fuel stop needed.</div>`;return}
+  el.innerHTML=head+warn+`<div class="empty" style="padding-bottom:4px">A fill-up before every ${dShort(FUEL_EVERY)}, keeping a fifth of your range spare.</div>`+(fuel.length?fuel.map((f,i)=>`
     <div class="fuel${f.warn?' warn':''}"><span class="pump${f.warn?' warn':''}">${PUMP}</span>
     <span><b>${esc(f.name)}</b><small>${dShort(f.at)} into the ride${f.place?' · '+esc(f.place):''}${f.warn?' · fill up before here':''}</small></span>
     ${f.warn?'<span></span>':`<span class="row"><button class="btn" data-showfuel="${i}">Show</button><button class="btn hv" data-addfuel="${i}">Add</button></span>`}</div>`).join(''):'<div class="empty">Looking along the route…</div>');
@@ -500,7 +532,13 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-addfuel]'); if(a){addFuelStop(+a.dataset.addfuel);return}
   const s=e.target.closest('[data-showfuel]'); if(s){const f=fuel[+s.dataset.showfuel];map.setView([f.lat,f.lng],14);sheet.classList.add('min')}
 });
-$('fuelBtn').onclick=()=>{db.prefs.fuel=!db.prefs.fuel;store();renderList();if(db.prefs.fuel){findFuel();toast('Fuel stops on: one before every 100 mi')}else clearFuel()};
+$('fuelBtn').onclick=()=>{db.prefs.fuel=!db.prefs.fuel;store();renderList();if(db.prefs.fuel){findFuel();toast(`Fuel stops on: one before every ${dShort(fuelEvery())}`)}else clearFuel()};
+$('fuelList').addEventListener('change',e=>{
+  if(e.target.id!=='rangeIn') return;
+  const v=parseFloat(e.target.value); if(!(v>=20&&v<=600)){toast('Enter a range between 20 and 600');renderFuel();return}
+  db.prefs.rangeM=Math.round(v*(db.prefs.miles?MI:1000)); store(); renderList(); findFuel();
+  toast(`Tank range ${dShort(rangeM())}. Fuel stops every ${dShort(fuelEvery())}.`);
+});
 
 // ---------- search (Nominatim, free) ----------
 let qT=null;
@@ -692,15 +730,16 @@ function renderTours(){
       <label class="field"><span>First day</span><input type="date" data-f="start" value="${esc(tr.start||'')}"></label>
     </div>
     ${askDrop?`<div class="warnbox">Day ${tr.days.length} has ${[last.routes.length?'routes':'',last.hotel.name||last.hotel.cost||last.hotel.pp?'a hotel':'',last.notes.trim()?'notes':''].filter(Boolean).join(', ')}. Remove it? Its routes move to General.<div class="row" style="margin-top:8px"><button class="btn red" data-act="dayDrop">Remove Day ${tr.days.length}</button><button class="btn" data-act="dayKeep">Keep it</button></div></div>`:''}
-    <div class="grid2" style="margin-top:10px"><button class="btn hv" data-act="sendTour">Send trip…</button><button class="btn" data-act="pdfTour">Export PDF</button></div>
+    <div class="grid2" style="margin-top:10px"><button class="btn hv" data-act="sendTour">Send trip…</button><button class="btn" data-act="pdfTour">Save PDF…</button><button class="btn" data-act="gpxTour" style="grid-column:1/-1">Export GPX for a sat nav</button></div>
     <label class="field"><span>Trip notes: tolls, ferries, bookings, kit, who's coming</span><textarea data-f="notes" rows="3" placeholder="e.g. Ferry Holyhead–Dublin 08:10, booking ref ABC123. Toll bridge £2 cash.">${esc(tr.notes||'')}</textarea></label>
   </div>
   ${tr.days.map((d,i)=>{const st=routeStats(d.routes);return `<div class="day">
     <div class="dayhead"><b>Day ${i+1}</b><span>${dayDate(tr,i)}</span><span class="ds">${d.routes.length?dShort(st.d)+' · '+fmtT(st.t):'No route yet'}</span></div>
     <div class="daybody">
       <div class="sec">Routes</div>
-      ${d.routes.map(id=>{const r=db.trips[id];if(!r)return '';return `<div class="rrow"><span class="t"><b>${esc(r.name)}</b><small>${r.stops.length} stops${r.route?' · '+dShort(r.route.d)+' · '+fmtT(r.route.t):''}</small></span>
+      ${d.routes.map(id=>{const r=db.trips[id];if(!r)return '';return `<div class="rrow"><span class="t"><b>${esc(r.name)}</b><small>${r.stops.length} stops${r.route?' · '+dShort(r.route.d)+' · '+fmtT(r.route.t):''}${(g=>g.over.length?` · <span class="over">${dShort(Math.max(...g.over.map(o=>o.d)))} with no fuel stop</span>`:'')(routeGaps(r))}</small><div class="glinks">${gLinksHtml(r)}</div></span>
         <button class="btn" data-act="openRoute" data-r="${esc(id)}">Open</button><button class="btn" data-act="unassign" data-r="${esc(id)}" aria-label="Move to General">✕</button></div>`}).join('')||'<p class="mute" style="margin:4px 0">No routes for this day yet.</p>'}
+      ${d.routes.some(id=>db.trips[id])?`<p class="glinks" style="margin:6px 0 0"><a href="#" data-act="gpxDay" data-d="${i}">Export Day ${i+1} as GPX</a></p>`:''}
       ${pickDay===i?pickerHtml(tr,i):''}
       <div class="grid2" style="margin-top:8px"><button class="btn" data-act="pick" data-d="${i}">${pickDay===i?'Hide list':'+ Saved route'}</button><button class="btn hv" data-act="plan" data-d="${i}">Plan new route</button></div>
       <div class="sec">Hotel</div>
@@ -768,6 +807,8 @@ $('tourBox').addEventListener('click',e=>{
     case 'hotelStop': hotelAsStop(tr,d); break;
     case 'sendTour': sendTour(tr); break;
     case 'pdfTour': tourPdf(tr); break;
+    case 'gpxTour': tourGpx(tr); break;
+    case 'gpxDay': tourGpx(tr,d); break;
     case 'pasteTour': openPasted($('pasteTour').value,()=>{$('tourPanel').hidden=true}); break;
   }
 });
@@ -790,11 +831,30 @@ function label(s){
   if(!/^Stop \d+$/.test(s.name)) return s.name;
   return s.lat+','+s.lng;
 }
+// Google Maps links take a start, a finish and up to 9 stops between, so long routes become several links
+const GMAX=11;
+function gUrl(seg,avoid){
+  const mid=seg.slice(1,-1).map(label).join('|');
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(label(seg[0]))}&destination=${encodeURIComponent(label(seg[seg.length-1]))}${mid?'&waypoints='+encodeURIComponent(mid):''}&travelmode=driving${avoid?'&avoid=highways':''}`;
+}
+function gParts(stops,avoid){
+  const out=[];
+  for(let a=0;a<stops.length-1;a+=GMAX-1){const b=Math.min(a+GMAX-1,stops.length-1);out.push({from:a,to:b,url:gUrl(stops.slice(a,b+1),avoid)})}
+  return out;
+}
+function gLinksHtml(r){
+  const ps=gParts(r.stops,r.avoidMw);if(!ps.length)return '';
+  return 'Google Maps: '+ps.map((p,k)=>`<a href="${esc(p.url)}" target="_blank" rel="noopener">${ps.length>1?`Part ${k+1} (stops ${p.from+1}–${p.to+1})`:'Ride it'}</a>`).join('');
+}
 function links(){
   const s=trip.stops;
-  if(s.length<2){$('gmaps').href=$('amaps').href='#';return}
-  const mid=s.slice(1,-1).slice(0,9).map(label).join('|');
-  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(label(s[0]))}&destination=${encodeURIComponent(label(s[s.length-1]))}${mid?'&waypoints='+encodeURIComponent(mid):''}&travelmode=driving${trip.avoidMw?'&avoid=highways':''}`;
+  if(s.length<2){$('gmaps').href=$('amaps').href='#';$('gmaps').textContent='Ride it in Google Maps';$('gmapsParts').hidden=true;return}
+  const ps=gParts(s,trip.avoidMw);
+  $('gmaps').href=ps[0].url;
+  $('gmaps').textContent=ps.length>1?`Google Maps part 1 of ${ps.length}`:'Ride it in Google Maps';
+  $('gmapsParts').hidden=ps.length<2;
+  $('gmapsParts').innerHTML=ps.length<2?'':`<p class="mute" style="margin:0">This route has ${s.length} stops, more than one Google Maps link can take, so it is split into ${ps.length} parts. Each part starts where the last one ended.</p>`+
+    ps.map((p,k)=>`<a href="${esc(p.url)}" target="_blank" rel="noopener"><span><b>Part ${k+1}</b><br><small>Stops ${p.from+1}–${p.to+1}: ${esc(s[p.from].name)} to ${esc(s[p.to].name)}</small></span><span>›</span></a>`).join('');
   $('amaps').href=`https://maps.apple.com/?saddr=${encodeURIComponent(label(s[0]))}&daddr=${s.slice(1).map(x=>encodeURIComponent(label(x))).join('+to:')}&dirflg=d`;
 }
 ['gmaps','amaps'].forEach(id=>$(id).addEventListener('click',e=>{if(trip.stops.length<2){e.preventDefault();toast('Add at least 2 stops first')}}));
@@ -997,8 +1057,7 @@ async function tourPdf(tr){
 // sharing needs a fresh tap, so it lives on its own button once the PDF is ready
 $('pdfShare').onclick=async()=>{
   if(!pdfFile) return;
-  try{ if(navigator.canShare&&navigator.canShare({files:[pdfFile]})){await navigator.share({files:[pdfFile],title:pdfFile.name});return} }catch(e){if(e.name==='AbortError')return}
-  const a=document.createElement('a');a.href=pdfUrl;a.download=pdfFile.name;document.body.appendChild(a);a.click();a.remove();
+  shareFile(pdfFile,pdfFile.name);
 };
 $('pdfClose').onclick=()=>{$('pdfPanel').hidden=true};
 $('pdfPanel').addEventListener('click',e=>{if(e.target===$('pdfPanel'))$('pdfPanel').hidden=true});
@@ -1070,6 +1129,14 @@ async function buildTourPdf(jsPDF,tr){
     rides.forEach(r=>{
       ensure(18);font(11,'bold');text(wrap(r.name,CW-50)[0],M,y+3.5);
       font(8.5,'normal',MUTE);text(`${r.stops.length} stops${r.route?'  ·  '+dShort(r.route.d)+'  ·  '+fmtT(r.route.t):''}${r.avoidMw?'  ·  no motorways':''}`,M+CW,y+3.5,{align:'right'});y+=6;
+      // tappable Google Maps links, one per part, so navigation can start from the saved PDF
+      const gp=gParts(r.stops,r.avoidMw);
+      if(gp.length){font(8.5,'normal',MUTE);let lx=M;text('Google Maps:',lx,y+3);lx+=doc.getTextWidth('Google Maps:')+3;
+        gp.forEach((p,k)=>{const lab=gp.length>1?`Part ${k+1} (stops ${p.from+1}-${p.to+1})`:'Open this route';font(8.5,'bold',[21,96,189]);const w=doc.getTextWidth(lab);
+          if(lx+w>M+CW){y+=4.5;lx=M}doc.textWithLink(lab,lx,y+3,{url:p.url});lx+=w+5});
+        y+=6}
+      const fg=routeGaps(r);
+      fg.over.forEach(g=>{para(`Fuel: ${dShort(g.d)} from stop ${g.from+1} to stop ${g.to+1} with no fuel stop, more than the ${dShort(fg.R)} tank range.`,8.5,'bold',[198,40,40]);y+=1});
       // waypoint table
       const C=[M+1,M+8,M+CW-46,M+CW-28,M+CW-12];
       font(7.5,'bold',MUTE);text('#',C[0],y+3);text('Waypoint',C[1],y+3);text('Leg',C[2],y+3);text('Time',C[3],y+3);text('Total',C[4],y+3);
@@ -1107,28 +1174,41 @@ async function buildTourPdf(jsPDF,tr){
   return doc.output('blob');
 }
 
-// ---------- GPX ----------
-function gpx(){
-  const x=s=>esc(s);
-  const wpts=trip.stops.map(s=>`  <wpt lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name>${s.addr?`<desc>${x(s.addr)}</desc>`:''}${s.fuel?'<sym>Gas Station</sym>':''}</wpt>`).join('\n');
-  const rte=trip.stops.map(s=>`    <rtept lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></rtept>`).join('\n');
-  const trk=route?route.ll.map(c=>`      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"/>`).join('\n'):'';
+// ---------- GPX: one file for a route, a day or a whole trip ----------
+// Each route goes in twice: as a route (the stops, for Garmin and TomTom to plan between) and as a track
+// (the exact road line, for Calimoto and apps that follow it without rerouting).
+function gpxXml(name,items){
+  const x=s=>esc(s), seen=new Set();
+  const wpts=items.flatMap(({r})=>r.stops).filter(s=>{const k=s.lat+','+s.lng;if(seen.has(k))return false;seen.add(k);return true})
+    .map(s=>`  <wpt lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name>${s.addr?`<desc>${x(s.addr)}</desc>`:''}${s.fuel?'<sym>Gas Station</sym>':''}</wpt>`).join('\n');
+  const rtes=items.map(({r,label})=>`  <rte><name>${x(label)}</name>\n${r.stops.map(s=>`    <rtept lat="${s.lat}" lon="${s.lng}"><name>${x(s.name)}</name></rtept>`).join('\n')}\n  </rte>`).join('\n');
+  const trks=items.filter(({r})=>r.route&&r.route.g).map(({r,label})=>`  <trk><name>${x(label)} (track)</name><trkseg>\n${decPoly(r.route.g).map(c=>`      <trkpt lat="${c[0].toFixed(5)}" lon="${c[1].toFixed(5)}"/>`).join('\n')}\n  </trkseg></trk>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="BBB Ride Planner" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata><name>${x(trip.name)}</name></metadata>
+  <metadata><name>${x(name)}</name></metadata>
 ${wpts}
-  <rte><name>${x(trip.name)}</name>
-${rte}
-  </rte>
-${trk?`  <trk><name>${x(trip.name)} (track)</name><trkseg>\n${trk}\n  </trkseg></trk>`:''}
+${rtes}
+${trks}
 </gpx>`;
 }
-$('gpxOut').onclick=async()=>{
+const fileName=(n,ext)=>(String(n).replace(/[^\w\- ]+/g,' ').replace(/\s+/g,' ').trim()||'ride')+ext;
+// the share sheet offers Save to Files, AirDrop and apps; a download is the fallback elsewhere
+async function shareFile(file,title){
+  try{ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title});return} }catch(e){if(e.name==='AbortError')return}
+  const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+function gpxFile(name,items){return new File([gpxXml(name,items)],fileName(name,'.gpx'),{type:'application/gpx+xml'})}
+function tourGpx(tr,dayIdx){
+  const days=dayIdx==null?tr.days.map((d,i)=>({d,i})):[{d:tr.days[dayIdx],i:dayIdx}];
+  const items=days.flatMap(({d,i})=>d.routes.map(id=>db.trips[id]).filter(r=>r&&r.stops.length>1).map(r=>({r,label:`Day ${i+1} - ${r.name}`})));
+  if(!items.length) return toast(dayIdx==null?'This trip has no routes yet':'This day has no route yet');
+  if(dirty&&db.trips[trip.id]) saveTrip(true);
+  const name=dayIdx==null?tr.name:`${tr.name} - Day ${dayIdx+1}`;
+  shareFile(gpxFile(name,items),name);
+}
+$('gpxOut').onclick=()=>{
   if(trip.stops.length<2) return toast('Add at least 2 stops first');
-  const fn=(trip.name.replace(/[^\w\- ]+/g,'').trim()||'ride')+'.gpx';
-  const file=new File([gpx()],fn,{type:'application/gpx+xml'});
-  try{ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:trip.name});return} }catch(e){if(e.name==='AbortError')return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=fn;document.body.appendChild(a);a.click();a.remove();
+  shareFile(gpxFile(trip.name,[{r:trip,label:trip.name}]),trip.name);
 };
 $('gpxIn').onchange=async()=>{
   const f=$('gpxIn').files[0]; if(!f) return;
@@ -1167,6 +1247,14 @@ if(!checkHash()){
   }
   show(trip);
 }
+// offline: saved routes and trips open from the phone; routing, search and fuel search wait for a signal
+function netState(){
+  $('offline').hidden=navigator.onLine;
+  if(navigator.onLine&&!route&&trip.stops.length>1) routeIt();
+}
+addEventListener('online',()=>{netState();toast('Back online')});
+addEventListener('offline',netState);
+$('offline').hidden=navigator.onLine;
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
