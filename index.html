@@ -95,6 +95,8 @@ button{cursor:pointer}
 .known .btn{height:40px;padding:0 12px;font-size:14px}
 .known.on{border-left:4px solid var(--blue);padding-left:10px}
 .knownfoot{padding:10px 16px}
+.knownarea{display:block;margin:4px 16px 0}
+.knownarea select{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg);color:var(--ink)}
 .leaflet-top{top:var(--toph,110px)}
 .brand{font:600 13px/1 Barlow,sans-serif;color:var(--hv);margin-bottom:4px}
 .chip.hv{background:var(--hv);border-color:var(--hv);color:#1b1205}
@@ -556,7 +558,8 @@ $('fuelList').addEventListener('change',e=>{
 // The list opens by itself while the plan is only a start point; the chip opens or closes it at any time.
 const knownLine=L.polyline([],{color:'#1560bd',weight:6,opacity:.85,dashArray:'2 10'}).addTo(map);
 const KNOWN_PAGE=5, KNOWN_NEAR=100*MI;
-let knownOpen=null, knownMax=KNOWN_PAGE, knownOn=null;
+const knownAreas=[...new Set((window.KNOWN_RIDES||[]).map(k=>k.area))];
+let knownOpen=null, knownMax=KNOWN_PAGE, knownOn=null, knownArea='';
 const knownShown=()=>knownOpen==null?trip.stops.length===1:knownOpen;
 // the ride's stops from the end nearest to p; a loop starts and finishes at its nearest stop
 function knownStops(k,p){
@@ -567,29 +570,34 @@ function knownStops(k,p){
   }
   return d(z)<d(a[0])?a.slice().reverse():a;
 }
+// all rides nearest first, or one area's rides; an area picked on an empty plan keeps the list's own order
 function knownNear(){
-  const last=trip.stops[trip.stops.length-1], p=last?[last.lat,last.lng]:map.getCenter();
-  return {last,p,rides:(window.KNOWN_RIDES||[]).map(k=>{const stops=knownStops(k,p);const away=map.distance(p,[stops[0][0],stops[0][1]]);
+  const last=trip.stops[trip.stops.length-1], p=last?[last.lat,last.lng]:knownArea?null:map.getCenter();
+  const rides=(window.KNOWN_RIDES||[]).filter(k=>!knownArea||k.area===knownArea).map(k=>{
+    if(!p) return {k,stops:k.stops,away:0,here:false};
+    const stops=knownStops(k,p), away=map.distance(p,[stops[0][0],stops[0][1]]);
     // same town, or close enough that the ride starts where you are
-    return {k,stops,away,here:!!last&&(away<1500||away<5000&&last.name.trim().toLowerCase()===stops[0][2].toLowerCase())}}).sort((a,b)=>a.away-b.away)};
+    return {k,stops,away,here:!!last&&(away<1500||away<5000&&last.name.trim().toLowerCase()===stops[0][2].toLowerCase())}}).sort((a,b)=>a.away-b.away);
+  return {last,p,rides};
 }
 function clearKnown(){knownOn=null;knownLine.setLatLngs([])}
-function resetKnown(){knownOpen=null;knownMax=KNOWN_PAGE;clearKnown()}
+function resetKnown(){knownOpen=null;knownArea='';knownMax=KNOWN_PAGE;clearKnown()}
 function renderKnown(){
   const el=$('knownList'), on=knownShown();
   $('knownBtn').classList.toggle('on',on);
   if(!on){el.innerHTML='';if(knownOn)clearKnown();return}
-  const {last,rides}=knownNear(), from=last?last.name:'the middle of the map';
-  el.innerHTML=`<div class="fuelhead">Known rides <small>nearest to ${esc(from)}</small></div>`+
-    (rides.length&&rides[0].away>KNOWN_NEAR?`<div class="empty">None within ${dShort(KNOWN_NEAR)}. These are the closest.</div>`:'')+
-    rides.slice(0,knownMax).map(({k,stops,away,here})=>`<div class="known${k.id===knownOn?' on':''}"><div class="row"><span class="t"><b>${esc(k.name)}</b><small>${esc(k.roads)} · ${dShort(k.m)} long · ${here?'starts here':`starts ${dShort(away)} away at ${esc(stops[0][2])}`}</small></span>
+  const {last,p,rides}=knownNear(), from=last?last.name:'the middle of the map';
+  el.innerHTML=`<div class="fuelhead">Known rides <small>${p?'nearest to '+esc(from):esc(knownArea)}</small></div>
+    <label class="knownarea"><select id="knownArea" aria-label="Area"><option value="">All areas, nearest first</option>${knownAreas.map(a=>`<option${a===knownArea?' selected':''}>${esc(a)}</option>`).join('')}</select></label>`+
+    (!knownArea&&rides.length&&rides[0].away>KNOWN_NEAR?`<div class="empty">None within ${dShort(KNOWN_NEAR)}. These are the closest.</div>`:'')+
+    rides.slice(0,knownMax).map(({k,stops,away,here})=>`<div class="known${k.id===knownOn?' on':''}"><div class="row"><span class="t"><b>${esc(k.name)}</b><small>${esc(k.roads)} · ${dShort(k.m)} long · ${here?'starts here':p?`starts ${dShort(away)} away at ${esc(stops[0][2])}`:'from '+esc(stops[0][2])}</small></span>
       <button class="btn" data-seeknown="${esc(k.id)}" aria-label="Show ${esc(k.name)} on the map">Show</button><button class="btn hv" data-addknown="${esc(k.id)}" aria-label="Add ${esc(k.name)}">Add</button></div><p>${esc(k.note)}</p></div>`).join('')+
-    `<div class="knownfoot">${rides.length>knownMax?'<button class="btn" id="knownMore" style="width:100%">Show more</button>':''}<p class="mute" style="margin:8px 0 0">Distances away are in a straight line. Check for closures and weather before you set off.</p></div>`;
+    `<div class="knownfoot">${rides.length>knownMax?'<button class="btn" id="knownMore" style="width:100%">Show more</button>':''}<p class="mute" style="margin:8px 0 0">Distances away are in a straight line. High passes close for snow, often from October to June, so check they are open before you set off.</p></div>`;
 }
 function seeKnown(id){
   const near=knownNear(), x=near.rides.find(r=>r.k.id===id); if(!x) return;
   knownOn=id; const ll=decPoly(x.k.g); knownLine.setLatLngs(ll); renderKnown();
-  map.fitBounds(L.latLngBounds(ll).extend(near.p),{paddingTopLeft:[30,$('top').offsetHeight+20],paddingBottomRight:[70,sheet.offsetHeight+20]});
+  map.fitBounds(near.p&&x.away<KNOWN_NEAR?L.latLngBounds(ll).extend(near.p):L.latLngBounds(ll),{paddingTopLeft:[30,$('top').offsetHeight+20],paddingBottomRight:[70,sheet.offsetHeight+20]});
 }
 function addKnown(id){
   const x=knownNear().rides.find(r=>r.k.id===id); if(!x) return;
@@ -603,6 +611,11 @@ function addKnown(id){
   toast(`Added ${x.k.name}. Tap Back to start for a round trip.`);
 }
 $('knownBtn').onclick=()=>{const on=!knownShown();resetKnown();knownOpen=on;openSheet();renderKnown();if(on)$('knownList').scrollIntoView({block:'start'})};
+$('knownList').addEventListener('change',e=>{
+  if(e.target.id!=='knownArea') return;
+  knownArea=e.target.value; knownMax=KNOWN_PAGE; clearKnown(); renderKnown();
+  if(knownArea) map.fitBounds(L.latLngBounds(knownNear().rides.flatMap(r=>r.stops.map(s=>[s[0],s[1]]))),{paddingTopLeft:[30,$('top').offsetHeight+20],paddingBottomRight:[70,sheet.offsetHeight+20]});
+});
 $('knownList').addEventListener('click',e=>{
   const s=e.target.closest('[data-seeknown]'), a=e.target.closest('[data-addknown]');
   if(s) seeKnown(s.dataset.seeknown);
