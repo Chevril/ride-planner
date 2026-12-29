@@ -86,6 +86,15 @@ button{cursor:pointer}
 .grid2 a,.grid2 label{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--toph,140px) + 4px);z-index:3000;background:var(--tar);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;text-align:center}
 .leaflet-control-attribution{font-size:10px}
+.known{padding:10px 0;margin:0 16px;border-bottom:1px solid var(--line)}
+.known .row{align-items:flex-start}
+.known .t{flex:1}
+.known b{display:block;font-weight:600}
+.known small{display:block;color:var(--mute);font-size:13px}
+.known p{margin:4px 0 0;font-size:14px}
+.known .btn{height:40px;padding:0 12px;font-size:14px}
+.known.on{border-left:4px solid var(--blue);padding-left:10px}
+.knownfoot{padding:10px 16px}
 .leaflet-top{top:var(--toph,110px)}
 .brand{font:600 13px/1 Barlow,sans-serif;color:var(--hv);margin-bottom:4px}
 .chip.hv{background:var(--hv);border-color:var(--hv);color:#1b1205}
@@ -189,6 +198,7 @@ button{cursor:pointer}
   </div>
   <div class="opts">
     <button class="chip hv" id="sendBtn">Send to…</button>
+    <button class="chip" id="knownBtn">Known rides</button>
     <button class="chip" id="fuelBtn">Fuel stops</button>
     <button class="chip" id="avoidMw">Avoid motorways</button>
     <button class="chip" id="unitsBtn">Miles</button>
@@ -197,6 +207,7 @@ button{cursor:pointer}
   </div>
   <div class="scroll">
     <ol class="list" id="list"></ol>
+    <div id="knownList"></div>
     <div id="fuelList"></div>
   </div>
 </section>
@@ -262,6 +273,7 @@ button{cursor:pointer}
 
 <script src="lib/leaflet.js"></script>
 <script src="lib/Sortable.min.js"></script>
+<script src="known-rides.js"></script>
 <script>
 {
 const KEY='ridePlanner.v1';
@@ -366,12 +378,12 @@ function renderList(){
       <button class="del" data-i="${i}" aria-label="Remove stop">✕</button></li>`}).join('');
   $('nstops').innerHTML=`${n}<small>${n===1?'stop':'stops'}</small>`;
   $('hint').hidden=n>=2;
-  $('hint').textContent=n===0?'Tap the map or search to add your first stop.':'Add one more stop to see the route.';
+  $('hint').textContent=n===0?'Tap the map or search to add your first stop.':'Add one more stop, or pick a known ride below.';
   $('avoidMw').classList.toggle('on',!!trip.avoidMw);
   $('fuelBtn').classList.toggle('on',!!db.prefs.fuel);
   $('unitsBtn').textContent=db.prefs.miles?'Miles':'Kilometres';
   if(document.activeElement!==$('tripName')) $('tripName').value=trip.name;
-  summary(); renderFuel(); links();
+  summary(); renderKnown(); renderFuel(); links();
 }
 function summary(){
   const d=route?route.distance:0,t=route?route.duration:0;
@@ -502,6 +514,65 @@ document.addEventListener('click',e=>{
 });
 $('fuelBtn').onclick=()=>{db.prefs.fuel=!db.prefs.fuel;store();renderList();if(db.prefs.fuel){findFuel();toast('Fuel stops on: one before every 100 mi')}else clearFuel()};
 
+// ---------- known rides: famous biking roads near the last stop (known-rides.js) ----------
+// The list opens by itself while the plan is only a start point; the chip opens or closes it at any time.
+const knownLine=L.polyline([],{color:'#1560bd',weight:6,opacity:.85,dashArray:'2 10'}).addTo(map);
+const KNOWN_PAGE=5, KNOWN_NEAR=100*MI;
+let knownOpen=null, knownMax=KNOWN_PAGE, knownOn=null;
+const knownShown=()=>knownOpen==null?trip.stops.length===1:knownOpen;
+// the ride's stops from the end nearest to p; a loop starts and finishes at its nearest stop
+function knownStops(k,p){
+  const d=s=>map.distance(p,[s[0],s[1]]), a=k.stops, z=a[a.length-1];
+  if(a[0][0]===z[0]&&a[0][1]===z[1]){
+    const ring=a.slice(0,-1), i=ring.reduce((b,s,j)=>d(s)<d(ring[b])?j:b,0);
+    return [...ring.slice(i),...ring.slice(0,i),ring[i]];
+  }
+  return d(z)<d(a[0])?a.slice().reverse():a;
+}
+function knownNear(){
+  const last=trip.stops[trip.stops.length-1], p=last?[last.lat,last.lng]:map.getCenter();
+  return {last,p,rides:(window.KNOWN_RIDES||[]).map(k=>{const stops=knownStops(k,p);const away=map.distance(p,[stops[0][0],stops[0][1]]);
+    // same town, or close enough that the ride starts where you are
+    return {k,stops,away,here:!!last&&(away<1500||away<5000&&last.name.trim().toLowerCase()===stops[0][2].toLowerCase())}}).sort((a,b)=>a.away-b.away)};
+}
+function clearKnown(){knownOn=null;knownLine.setLatLngs([])}
+function resetKnown(){knownOpen=null;knownMax=KNOWN_PAGE;clearKnown()}
+function renderKnown(){
+  const el=$('knownList'), on=knownShown();
+  $('knownBtn').classList.toggle('on',on);
+  if(!on){el.innerHTML='';if(knownOn)clearKnown();return}
+  const {last,rides}=knownNear(), from=last?last.name:'the middle of the map';
+  el.innerHTML=`<div class="fuelhead">Known rides <small>nearest to ${esc(from)}</small></div>`+
+    (rides.length&&rides[0].away>KNOWN_NEAR?`<div class="empty">None within ${dShort(KNOWN_NEAR)}. These are the closest.</div>`:'')+
+    rides.slice(0,knownMax).map(({k,stops,away,here})=>`<div class="known${k.id===knownOn?' on':''}"><div class="row"><span class="t"><b>${esc(k.name)}</b><small>${esc(k.roads)} · ${dShort(k.m)} long · ${here?'starts here':`starts ${dShort(away)} away at ${esc(stops[0][2])}`}</small></span>
+      <button class="btn" data-seeknown="${esc(k.id)}" aria-label="Show ${esc(k.name)} on the map">Show</button><button class="btn hv" data-addknown="${esc(k.id)}" aria-label="Add ${esc(k.name)}">Add</button></div><p>${esc(k.note)}</p></div>`).join('')+
+    `<div class="knownfoot">${rides.length>knownMax?'<button class="btn" id="knownMore" style="width:100%">Show more</button>':''}<p class="mute" style="margin:8px 0 0">Distances away are in a straight line. Check for closures and weather before you set off.</p></div>`;
+}
+function seeKnown(id){
+  const near=knownNear(), x=near.rides.find(r=>r.k.id===id); if(!x) return;
+  knownOn=id; const ll=decPoly(x.k.g); knownLine.setLatLngs(ll); renderKnown();
+  map.fitBounds(L.latLngBounds(ll).extend(near.p),{paddingTopLeft:[30,$('top').offsetHeight+20],paddingBottomRight:[70,sheet.offsetHeight+20]});
+}
+function addKnown(id){
+  const x=knownNear().rides.find(r=>r.k.id===id); if(!x) return;
+  // already at the start of the road: no need for the same place twice
+  const add=x.here?x.stops.slice(1):x.stops;
+  add.forEach(([lat,lng,name,addr])=>trip.stops.push({id:uid(),lat,lng,name,addr}));
+  if(trip.name==='New ride') trip.name=x.k.name;
+  resetKnown(); knownOpen=false;
+  dirty=true; trip.updated=Date.now(); renderMarkers(); renderList(); routeIt().then(fit);
+  $('list').parentElement.scrollTop=0;
+  toast(`Added ${x.k.name}. Tap Back to start for a round trip.`);
+}
+$('knownBtn').onclick=()=>{const on=!knownShown();resetKnown();knownOpen=on;openSheet();renderKnown();if(on)$('knownList').scrollIntoView({block:'start'})};
+$('knownList').addEventListener('click',e=>{
+  const s=e.target.closest('[data-seeknown]'), a=e.target.closest('[data-addknown]');
+  if(s) seeKnown(s.dataset.seeknown);
+  if(a) addKnown(a.dataset.addknown);
+  if(e.target.id==='knownMore'){knownMax+=KNOWN_PAGE;renderKnown()}
+});
+map.on('moveend',()=>{if(knownShown()&&!trip.stops.length&&!knownOn)renderKnown()});
+
 // ---------- search (Nominatim, free) ----------
 let qT=null;
 $('q').addEventListener('input',()=>{clearTimeout(qT);const v=$('q').value.trim();if(v.length<3){$('results').hidden=true;return}qT=setTimeout(()=>search(v),450)});
@@ -563,7 +634,7 @@ function saveTrip(quiet){
 }
 $('saveBtn').onclick=()=>openSave();
 function show(t){
-  trip=t; route=null; dirty=false; clearFuel();
+  trip=t; route=null; dirty=false; clearFuel(); resetKnown();
   renderMarkers(); renderList(); routeIt().then(fit);
 }
 function openTrip(id){
